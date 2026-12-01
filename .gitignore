@@ -1,0 +1,6 @@
+tmp_dems
+tools
+map_export
+.venv
+__pycache__
+deadlock.duckdb
