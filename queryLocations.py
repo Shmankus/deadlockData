@@ -51,7 +51,7 @@ SOLID_LAYERS = {
     "physics_window_glass",
     "physics_blocklight_blocklos_blocksound_solid_concrete",
 }
-MAP_OPACITY = 0.45   # 1.0 = solid; "[" and "]" adjust it while the window is open
+MAP_OPACITY = 0.05   # 1.0 = solid; "[" and "]" adjust it while the window is open
 DEPTH_PEELS = 4      # translucency quality; lower it if rotating feels slow
 MAP_RADIUS = 10752         # playable area is within +-this on x and y
 INCHES_TO_METRES = 0.0254   # the glTF export is in metres; game units are inches
@@ -130,7 +130,7 @@ def show(df, color_map, mapType):
     pl.enable_depth_peeling(number_of_peels=DEPTH_PEELS)
     map_actor = pl.add_mesh(
         map_mesh,
-        scalars=map_mesh.points[:, 2], cmap="bone", clim=(-5000, 5000),
+        scalars=map_mesh.points[:, 2], cmap="gist_earth_r", clim=(-1000, 4000),
         show_scalar_bar=False, pickable=False, opacity=MAP_OPACITY,
     )
 
@@ -184,7 +184,7 @@ def show(df, color_map, mapType):
 
     def on_key(key):
         # "[" / "]" make the map more / less see-through
-        step = {"bracketleft": -0.05, "bracketright": +0.05}.get(key)
+        step = {"bracketleft": -0.01, "bracketright": +0.01}.get(key)
         if step is not None:
             prop = map_actor.GetProperty()
             prop.SetOpacity(float(np.clip(prop.GetOpacity() + step, 0.00, 1.0)))

@@ -68,13 +68,15 @@ python3.14 -m venv .venv
 1. **Skip if done.** If the match is already in the `matches` table, stop.
 2. **Lookup tables.** Refresh `hero_names`, `ability_names`, `modifier_names`
    from boon's catalog (once per run), so IDs elsewhere can be turned into names.
-3. **Salts** (`/v1/matches/{id}/salts`). Valve's replay URL contains a secret
-   "salt" and a server cluster number; the API knows them. This is cheap, so it
-   runs first and fails fast if the replay isn't available.
-4. **Metadata** (`/v1/matches/{id}/metadata`). Valve's post-game summary: final
+3. **Metadata** (`/v1/matches/{id}/metadata`). Valve's post-game summary: final
    stats, items, deaths with positions and killers, accolades, a stats snapshot
    every 3 minutes, a per-second position path for each player, and a damage
-   matrix. Turned into tables by `metadata_tables()`.
+   matrix. Turned into tables by `metadata_tables()`. If this fails, the match
+   is skipped and retried next run.
+4. **Salts** (`/v1/matches/{id}/salts`). Valve's replay URL contains a secret
+   "salt" and a server cluster number; the API knows them. If there's no salt,
+   or Valve has already deleted the replay, the match is saved **metadata-only**
+   (see below).
 5. **Replay download.**
    `http://replay{cluster}.valve.net/1422450/{match_id}_{salt}.dem.bz2`. Despite
    the `.bz2` name, newer replays are actually zstd. The real format is detected
@@ -94,6 +96,34 @@ python3.14 -m venv .venv
    `matches` row goes last.
 
 Each match takes about 20–30 s, mostly the download.
+
+### Matches without a replay
+
+A match is saved without its replay (`matches.has_replay = false`) when any of
+these happen, since the metadata is still available:
+
+- the API has no replay salt (old matches, and a few newer ones);
+- the salts request is refused with HTTP 400 ("won't be fetched, as it has
+  metadata already"), which happens for some older matches;
+- the API gives a salt but Valve has deleted the replay (download returns 404).
+  Valve deletes replays after about a month.
+
+Network or server errors (timeouts, HTTP 5xx) still fail the match instead, so it's
+retried with its replay next run.
+
+- **Has:** everything from the metadata. That includes `players`, `player_deaths`
+  (positions and killers, so the viewer works), items, stats, `player_paths`,
+  `damage_matrix`.
+- **Missing:** every replay table (`damage`, `kills`, `player_ticks`, `troopers`,
+  …) and the replay-only fields on `matches` (`build`, `tick_rate`, …) and
+  `players` (`rank`, `start_lane`).
+- **Names** are looked up from Steam (`/v1/players/steam?account_ids=…`), so
+  they're each player's *current* Steam name, not necessarily the one used in that
+  match. A player whose lookup fails gets a `NULL` name.
+- `team_num` and `matches.winning_team_num` are filled in as the API team + 2, so
+  queries using either team numbering work.
+
+Matches ingested before this fallback existed are all `has_replay = true`.
 
 ### Why it's safe to cancel or crash
 
@@ -289,8 +319,9 @@ the full-data rewrite and can be deleted.
 
 **When a match fails:**
 
-- *HTTP 404 from `/salts`*: the API has no replay info for it. Valve also stops
-  hosting replays after a while, so old matches may never work.
+- *HTTP 404 from `/salts` or `/metadata`*: the API doesn't know the match at all,
+  so nothing can be saved. (A match whose *replay* is gone is still saved,
+  metadata-only.)
 - *Network timeouts*: just re-run; finished matches are skipped.
 - *`Warning: ... skipping <dataset>`*: boon couldn't parse one replay dataset; the
   rest of the match is still saved.

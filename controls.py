@@ -7,8 +7,8 @@ FIELD_OF_VIEW = 75        # vertical, in degrees (~95 horizontal); "-" / "=" cha
 FAST_MULTIPLIER = 4       # while Shift is held
 LOOK_SENSITIVITY = 0.2    # degrees of turn per pixel of mouse drag
 
-START_POS = (0, -8000, 16000)   # above Hidden King's side, looking towards Archmother's base
-START_TARGET = (0, 400, 0)
+START_POS = (0, 0, 15000)   # above Hidden King's side, looking towards Archmother's base
+START_TARGET = (0, 0, 0)
 
 
 # key -> (forward, right, up)

@@ -50,11 +50,34 @@ PLAYER_LIST_COLUMNS = {"stats_type_stat"}
 # --------------------------------------------------------------------------- #
 
 
-def get_salts(match_id: int) -> tuple[int, int]:
+def get_salts(match_id: int) -> tuple[int | None, int | None]:
+    """(cluster_id, replay_salt). replay_salt is None when the API has no replay info:
+    it's missing for old matches and some newer ones, and the API refuses (HTTP 400)
+    to look it up for matches whose metadata it already has. Server/network errors
+    still raise, so the match is retried next run instead of saved without a replay."""
     resp = requests.get(f"{API}/matches/{match_id}/salts", timeout=15)
+    if 400 <= resp.status_code < 500:
+        print(f"Match {match_id}: no replay info from the API ({resp.status_code}: {resp.text[:120]})")
+        return None, None
     resp.raise_for_status()
     data = resp.json()
-    return data["cluster_id"], data["replay_salt"]
+    return data.get("cluster_id"), data.get("replay_salt")
+
+
+def get_player_names(account_ids: list[int]) -> dict[int, str]:
+    """Current Steam names, for matches without a replay (which is where names
+    normally come from). Returns {} if the lookup fails; the match still gets saved."""
+    try:
+        resp = requests.get(
+            f"{API}/players/steam",
+            params={"account_ids": ",".join(str(a) for a in account_ids)},
+            timeout=15,
+        )
+        resp.raise_for_status()
+        return {p["account_id"]: p.get("personaname") for p in resp.json()}
+    except Exception as e:
+        print(f"Warning: could not look up player names: {e}")
+        return {}
 
 
 def get_metadata(match_id: int) -> dict:
@@ -418,6 +441,8 @@ def add_match_to_duckdb(match_id: int, db_path: str = DB_PATH) -> bool:
             ingested_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     """)
+    # Matches ingested before the metadata-only fallback all had replays
+    con.execute("ALTER TABLE matches ADD COLUMN IF NOT EXISTS has_replay BOOLEAN DEFAULT true")
     con.execute("""
         CREATE TABLE IF NOT EXISTS custom_stat_names (id INTEGER PRIMARY KEY, name VARCHAR)
     """)
@@ -438,33 +463,61 @@ def add_match_to_duckdb(match_id: int, db_path: str = DB_PATH) -> bool:
         _refresh_name_tables(con)
 
         # 1. Metadata API (cheap, so fail fast before the big download)
-        cluster_id, replay_salt = get_salts(match_id)
         match_row, api_players, tables = metadata_tables(get_metadata(match_id), match_id)
 
-        # 2. Replay
-        dem_path = download_and_extract_dem(match_id, cluster_id, replay_salt)
-        demo_fields, demo_players, demo_tables = replay_tables(dem_path, match_id)
-        dem_path.unlink()
-        dem_path = None
+        # 2. Replay, if Valve still has it. Valve deletes replays after about a
+        # month, sometimes while the API still hands out the salt (download -> 404).
+        cluster_id, replay_salt = get_salts(match_id)
+        if replay_salt is not None:
+            try:
+                dem_path = download_and_extract_dem(match_id, cluster_id, replay_salt)
+            except requests.HTTPError as e:
+                if e.response is None or e.response.status_code != 404:
+                    raise
+                print(f"Match {match_id}: replay has been deleted by Valve.")
 
-        match_row.update(demo_fields, cluster_id=cluster_id, replay_salt=replay_salt)
-        replay_bans = demo_tables.pop("replay_banned_heroes")
-        tables.update(demo_tables)
-        if tables.get("banned_heroes") is None:
-            tables["banned_heroes"] = replay_bans
+        match_row.update(cluster_id=cluster_id, replay_salt=replay_salt,
+                         has_replay=dem_path is not None)
 
-        # players: one row per player with both the API stats and the replay's
-        # name / team_num (2/3) / lane / rank. API `team` is 0/1.
-        if api_players is None:
-            players = demo_players.with_columns(match_id=pl.lit(match_id))
+        if dem_path is None:
+            # 3a. No replay: save the metadata on its own. Names come from Steam
+            # (current names, not the ones used in the match), and team_num is
+            # derived from the API team so queries using either numbering still work.
+            if api_players is None:
+                raise ValueError("no replay and no players in the metadata")
+            print(f"Match {match_id}: replay not available, saving metadata only.")
+            if match_row.get("winning_team") is not None:
+                match_row["winning_team_num"] = match_row["winning_team"] + 2
+            names = get_player_names(api_players["account_id"].to_list())
+            players = api_players.with_columns(
+                player_name=pl.col("account_id").replace_strict(
+                    names, default=None, return_dtype=pl.String),
+                team_num=pl.col("team") + 2,
+            )
         else:
-            players = api_players.with_columns(pl.col("steam_id").cast(pl.UInt64)).join(
-                demo_players.drop("hero_id").with_columns(pl.col("steam_id").cast(pl.UInt64)),
-                on="steam_id", how="full", coalesce=True,
-            ).with_columns(match_id=pl.lit(match_id))
+            # 3b. Replay
+            demo_fields, demo_players, demo_tables = replay_tables(dem_path, match_id)
+            dem_path.unlink()
+            dem_path = None
+
+            match_row.update(demo_fields)
+            replay_bans = demo_tables.pop("replay_banned_heroes")
+            tables.update(demo_tables)
+            if tables.get("banned_heroes") is None:
+                tables["banned_heroes"] = replay_bans
+
+            # players: one row per player with both the API stats and the replay's
+            # name / team_num (2/3) / lane / rank. API `team` is 0/1.
+            if api_players is None:
+                players = demo_players.with_columns(match_id=pl.lit(match_id))
+            else:
+                players = api_players.with_columns(pl.col("steam_id").cast(pl.UInt64)).join(
+                    demo_players.drop("hero_id").with_columns(pl.col("steam_id").cast(pl.UInt64)),
+                    on="steam_id", how="full", coalesce=True,
+                ).with_columns(match_id=pl.lit(match_id))
         stat_names_df = tables.pop("custom_stat_names", None)
 
-        # 3. Insert inside a transaction so partial failures don't corrupt state
+        # 4. Insert inside a transaction so partial failures don't corrupt state
         con.execute("BEGIN TRANSACTION")
         in_transaction = True
 
