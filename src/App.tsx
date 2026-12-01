@@ -1,0 +1,162 @@
+import { useEffect, useState } from "react";
+import { query } from "./db";
+import DeathMap from "./DeathMap";
+
+import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, XAxis, YAxis ,ResponsiveContainer,Tooltip} from 'recharts';
+
+
+// Adjust the relative path ('./assets/gloats/...' vs '../assets/gloats/...') to match your file location
+const gloatModules = import.meta.glob<{ default: string }>(
+  './assets/gloats/*.{png,jpg,jpeg,svg,webp,gif}',
+  { eager: true }
+);
+
+// Creates a lookup map: { "filename": "resolved-url" }
+const gloatImages: Record<string, string> = {};
+
+for (const [path, module] of Object.entries(gloatModules)) {
+  // Extracts "victory" from "./assets/gloats/victory.png"
+  const fileName = path.split('/').pop()?.replace(/\.[^/.]+$/, '');
+  if (fileName) {
+    gloatImages[fileName] = module.default;
+  }
+}
+interface HeroTickProps {
+  x?: number;
+  y?: number;
+  payload?: {
+    value: string;
+  };
+}
+
+
+function CustomHeroTick({ x = 0, y = 0, payload }: HeroTickProps) {
+  const heroName = payload?.value ?? "";
+  const imageSrc = gloatImages[heroName]; // Dynamically picks the image for each hero
+
+  return (
+    <g transform={`translate(${x},${y})`}>
+      {imageSrc ? (
+        <image
+          href={imageSrc}
+          x={-25} // Centers a 24px wide image on the tick
+          y={-10}   // Adds slight padding below the axis line
+          width={50}
+          height={50}
+        />
+      ) : (
+        <text x={0} y={16} textAnchor="middle" fill="#666" fontSize={12}>
+          {heroName}
+        </text>
+      )}
+    </g>
+  );
+}
+
+interface HeroStats {
+  hero_id: number,
+  name: String,
+  total_kills: number,
+  total_deaths: number
+}
+
+export function HeroList({ allHeroStats }: { allHeroStats: HeroStats[] }) {
+  return (
+    <div>
+      {allHeroStats.map((hero) => (
+        <p key={hero.hero_id}>
+          {hero.name}: {hero.total_kills} kills
+        </p>
+      ))}
+    </div>
+  );
+}
+
+export function IndexLineChart({ allHeroStats }: { allHeroStats: HeroStats[] }) {
+  return (
+    <div style={{ width: "100%", height: "400px" }}>
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart
+          data={allHeroStats}
+          margin={{
+            top: 5,
+            right: 16,
+            left: 0,
+            bottom: 20, // Increased slightly so 24px icons aren't clipped
+          }}
+        >
+          <CartesianGrid strokeDasharray="3 3" />
+          <XAxis dataKey="name" tick={<CustomHeroTick />} interval={0} height={45} />
+
+          <YAxis width={50} />
+          <Tooltip />
+          <Legend />
+          <Bar dataKey="total_kills" fill="#00b4e1" radius={[10, 10, 0, 0]} />
+          <Bar dataKey="total_deaths" fill="#d04500" radius={[10, 10, 0, 0]} />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
+export default function MatchesCountTest() {
+  const [error, setError] = useState<string | null>(null);
+  const [matchCount, setMatchCount] = useState<number | null>(null);
+  const [totalWins, setTotalWins] = useState<number | null>(null);
+  const [allHeroStats, setAllHeroStats] = useState<HeroStats[]>([]);
+
+  // parse total matches
+  useEffect(() => {
+    const controller = new AbortController();
+    query<{ total: number }>("SELECT COUNT(*) AS total FROM matches m JOIN players p ON m.match_id = p.match_id WHERE account_id = 906921224", [], controller.signal)
+      .then(({ rows }) => setMatchCount(rows[0]?.total ?? 0))
+      .catch((err) => {
+        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err));
+      });
+
+    query<{ total: number }>("SELECT COUNT(*) AS total FROM matches m JOIN players p ON m.match_id = p.match_id WHERE account_id = 906921224 AND (p.team + 2) = m.winning_team_num ", [], controller.signal)
+      .then(({ rows }) => setTotalWins(rows[0]?.total ?? 0))
+      .catch((err) => {
+        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err));
+      });
+
+
+    query<HeroStats>("SELECT ps.hero_id, h.name, SUM(kills) AS total_kills, SUM(deaths) AS total_deaths FROM player_stats ps JOIN hero_names h ON ps.hero_id = h.hero_id WHERE account_id = 906921224 GROUP BY ps.hero_id, h.name", [], controller.signal)
+      .then(({ rows }) => {
+        setAllHeroStats(rows as HeroStats[]);
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err));
+      });
+
+
+    return () => controller.abort();
+  }, []);
+
+
+
+  // any errors stops the page
+  if (error) return <pre>Error: {error}</pre>;
+
+
+
+
+
+
+  return (
+    <>
+      <IndexLineChart allHeroStats={allHeroStats} />
+
+      {/* <h1>Deadlock Stats</h1>
+
+      {(matchCount !== null ? <p>Matches row count: {matchCount}</p> : <p>Loading...</p>)}
+      {(totalWins !== null ? <p>Total Matches Won: {totalWins}</p> : <p>Loading...</p>)}
+      {(matchCount !== null && totalWins !== null ? <p>Total Matches Lost: {matchCount - totalWins}</p> : <p>Loading...</p>)} */}
+
+      {/* {(allHeroStats !== null ? <HeroList allHeroStats={allHeroStats} /> : <p>Loading...</p>)} */}
+
+      <DeathMap accountId={906921224} />
+
+    </>
+  );
+}

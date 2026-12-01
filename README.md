@@ -1,63 +1,97 @@
-# Deadlock match database and 3D map viewer
+# Deadlock match database and web viewer
 
-Two halves:
+Three parts:
 
-1. **Ingest:** downloads Deadlock matches and stores everything about them in a
-   local DuckDB database (`deadlock.duckdb`).
-2. **Viewer:** queries that database and shows where deaths/kills happened on the
-   real game map, in a 3D desktop window you can fly around.
+1. **Ingest** (Python, `scripts/`): downloads Deadlock matches and stores
+   everything about them in a local DuckDB database (`scripts/deadlock.duckdb`).
+2. **Web app** (React + Vite): queries that database through the Vite dev server
+   and shows the results in the browser.
+3. **Map export** (Python, `scripts/exportMap.py`): pulls the game's map out of
+   your Deadlock install and converts it to a compressed `.glb` the web app can
+   draw in 3D (see [Map](#map)).
 
 ```
 deadlock-api.com ──► match history ─┐
-                  ──► salts ─────────┼──► addMatch.py ──► deadlock.duckdb ──┐
-                  ──► metadata ──────┤        ▲                              │
-Valve replay CDN ──► .dem replay ────┘        │ boon (replay parser)         │
-                                                                             ▼
-Your Deadlock install ──► dl_midtown.vpk ──► Source2Viewer-CLI ──► map mesh ──► queryLocations.py
-                                                                                 (3D window)
+                  ──► salts ─────────┼──► scripts/addMatch.py ──► scripts/deadlock.duckdb
+                  ──► metadata ──────┤        ▲                            │
+Valve replay CDN ──► .dem replay ────┘        │ boon (replay parser)       │ native DuckDB (read-only)
+                                                                           ▼
+                                   browser (src/) ──POST /api/query──► Vite dev server (server/duckdbApi.ts)
 ```
 
 ## Files
 
 | Path | What it is |
 |---|---|
-| `addMatch.py` | Ingests one match: API + replay → database. All the ingest logic lives here. |
-| `addAllByPlayer.py` | Gets a player's match history from the API and calls `addMatch` for each one. |
-| `queryLocations.py` | The viewer: builds the map mesh, runs a death/kill query, opens the 3D window. |
-| `controls.py` | The fly-around camera (`FlyControls`) used by the viewer. |
-| `deadlock.duckdb` | The database (~45 MB per match). |
-| `tmp_dems/` | Replays while they're being processed. Normally empty; a leftover file means a download was interrupted, and it's safe to delete. |
-| `tools/vrf/` | ValveResourceFormat's `Source2Viewer-CLI`, which reads the game's map files. |
-| `map_export/` | The exported map and the cached mesh the viewer actually loads. |
+| `scripts/addMatch.py` | Ingests one match: API + replay → database. All the ingest logic lives here. |
+| `scripts/addAllByPlayer.py` | Gets a player's match history from the API and calls `addMatch` for each one. |
+| `scripts/deadlock.duckdb` | The database (~45 MB per match with a replay). |
+| `scripts/tmp_dems/` | Replays while they're being processed. Created on demand and normally empty; a leftover file means a download was interrupted, and it's safe to delete. |
+| `server/duckdbApi.ts` | Vite plugin that serves `POST /api/query`: runs SQL on the database and returns rows as JSON. |
+| `src/db.ts` | `query()`, the browser-side helper for calling `/api/query`. |
+| `src/App.tsx` | The React app. |
+| `vite.config.ts` | Vite config; sets the database path. |
+| `scripts/exportMap.py` | Map export: game files → `map_export/` → `public/models/dl_midtown.glb`. See [Map](#map). |
+| `tools/vrf/` | ValveResourceFormat's `Source2Viewer-CLI`, which reads the map out of the game's `.vpk` files. |
+| `map_export/` | Intermediate map files: the raw collision mesh from the game, and a cleaned-up copy in game coordinates. |
+| `public/models/dl_midtown.glb` | The map for the web app (~2.4 MB, meshopt-compressed). `dl_midtown.json` next to it records its axes, bounds and colours. |
 
 ## Setup
 
-Requires **Python 3.14+** (replays are zstd-compressed and that uses the built-in
-`compression.zstd` module).
+**Ingest** requires **Python 3.14+** (replays are zstd-compressed and that uses
+the built-in `compression.zstd` module).
 
 ```bash
 python3.14 -m venv .venv
-.venv/bin/pip install boon-deadlock duckdb polars pyarrow pandas requests tqdm pyvista vtk
+.venv/bin/pip install boon-deadlock duckdb polars pyarrow pandas requests tqdm
 ```
 
-- boon downloads its game-data catalog (hero / ability / item names) to `~/.boon`
-  the first time it's needed.
-- The viewer needs Deadlock installed (it reads the map from the game files) and
-  `tools/vrf/Source2Viewer-CLI` (the Linux x64 CLI build from
-  [ValveResourceFormat releases](https://github.com/ValveResourceFormat/ValveResourceFormat/releases)).
-  The game path is `GAME_DIR` at the top of `queryLocations.py`. Both are only
-  needed the first time, until the map is cached.
+boon downloads its game-data catalog (hero / ability / item names) to `~/.boon`
+the first time it's needed.
+
+**Map export** needs a few more Python packages, Deadlock installed, and Node.js
+(for compression):
+
+```bash
+.venv/bin/pip install pyvista numpy matplotlib
+```
+
+**Web app** requires Node.js (tested with 24).
+
+```bash
+npm install
+```
+
+The Python `duckdb` package and the npm `@duckdb/node-api` package must be on the
+same major version (both 2.x now). A database file written by a newer DuckDB
+can't be opened by an older one.
 
 ## Usage
 
+The ingest scripts open `deadlock.duckdb` and `tmp_dems/` relative to the current
+directory, so **run them from inside `scripts/`**. Run from anywhere else, they
+create a new, empty database there.
+
 ```bash
-.venv/bin/python addMatch.py 146185989     # one match
-.venv/bin/python addAllByPlayer.py         # every match in a player's history
-.venv/bin/python queryLocations.py         # open the 3D viewer
+cd scripts
+../.venv/bin/python addMatch.py 146185989     # one match
+../.venv/bin/python addAllByPlayer.py         # every match in a player's history
 ```
 
 `addAllByPlayer.py` has the Steam ID hard-coded in the request URL
 (`/v1/players/<steam_id>/match-history`). Change it to pull someone else's matches.
+
+To start the web app (from the project root):
+
+```bash
+npm run dev       # http://localhost:5173
+```
+
+To (re-)export the map (works from any directory):
+
+```bash
+.venv/bin/python scripts/exportMap.py
+```
 
 ---
 
@@ -81,7 +115,7 @@ python3.14 -m venv .venv
    `http://replay{cluster}.valve.net/1422450/{match_id}_{salt}.dem.bz2`. Despite
    the `.bz2` name, newer replays are actually zstd. The real format is detected
    from the file's first bytes, then it's decompressed to a `.dem` (~400 MB) in
-   `tmp_dems/`.
+   `scripts/tmp_dems/`.
 6. **Replay parsing** with [boon](https://pypi.org/project/boon-deadlock/), in
    `replay_tables()`. The replay is a recording of the whole game, so it has
    things the metadata doesn't: every damage instance, kill, ability cast,
@@ -112,7 +146,7 @@ Network or server errors (timeouts, HTTP 5xx) still fail the match instead, so i
 retried with its replay next run.
 
 - **Has:** everything from the metadata. That includes `players`, `player_deaths`
-  (positions and killers, so the viewer works), items, stats, `player_paths`,
+  (positions and killers), items, stats, `player_paths`,
   `damage_matrix`.
 - **Missing:** every replay table (`damage`, `kills`, `player_ticks`, `troopers`,
   …) and the replay-only fields on `matches` (`build`, `tick_rate`, …) and
@@ -173,124 +207,153 @@ replay tables are named after boon's datasets (`damage`, `kills`, `player_ticks`
 
 ---
 
-## How the map is sourced
+## How the web app queries the database
 
-The viewer doesn't draw a map from the data. It uses the game's own geometry,
-taken from your Deadlock install the first time `load_map()` runs:
+The browser never sees the database file. It sends SQL to the Vite dev server,
+which runs it with native DuckDB (`@duckdb/node-api`) and returns the result as
+JSON.
 
-1. **Game files.** The map lives in
-   `…/Deadlock/game/citadel/maps/dl_midtown.vpk` (a Valve archive).
-2. **Export.** `Source2Viewer-CLI` pulls out `maps/dl_midtown/world_physics.vmdl_c`
-   and converts it to glTF (`map_export/maps/dl_midtown/world_physics_physics.glb`,
-   ~310 MB).
-3. **Pick the solid layers.** `world_physics` is the **collision mesh**, the
-   invisible shape the game uses to decide where players can walk and what blocks
-   them. It's split into named layers. `SOLID_LAYERS` keeps the ones that are real
-   geometry (streets, buildings, props, glass) and drops invisible walls, player
-   clips, sky and line-of-sight blockers. The layer names are read from the GLB's
-   JSON header, because pyvista only calls them `Node_0`, `Node_1`, ….
-4. **Convert coordinates.** glTF is in metres with Y pointing up; the game is in
-   inches with Z up. So divide by 0.0254 and reorder the axes:
-   game `x = Z`, `y = X`, `z = Y`.
-5. **Trim** everything more than 1,500 units outside the playable area.
-6. **Cache** the result as `map_export/dl_midtown_collision.vtp` (~34 MB,
-   ~2.7 M triangles). Later runs load this directly, in about a second.
+```ts
+import { query } from "./db";
 
-**Why the collision mesh** and not the visual one: it's exactly the surfaces
-players stand on, so death positions sit right on it. It's also much simpler, with
-no textures or materials to deal with. The downside is it looks blocky, with no
-texture or detail.
+const { rows } = await query<{ hero: string; deaths: number }>(
+  `SELECT h.name AS hero, COUNT(*) AS deaths
+   FROM player_deaths d JOIN hero_names h USING (hero_id)
+   WHERE d.match_id = $1 GROUP BY 1 ORDER BY 2 DESC`,
+  [146705448],
+);
+```
 
-**How the alignment was checked:** death positions were matched against the
-nearest map surface (median 3 units away), and the API's official minimap image
-(`/v1/assets/map`) lined up with the mesh viewed from above. Both only work with
-the axis order above.
+- **Parameters:** use `$1`, `$2`, … placeholders and pass values in the second
+  argument, rather than building SQL strings from user input.
+- **Response:** `{ columns, rows, truncated }`. `rows` is an array of objects
+  keyed by column name.
+- **Row limit:** results stop at 50,000 rows (`MAX_ROWS` in
+  `server/duckdbApi.ts`), with `truncated: true` when cut off. 50,000 rows of
+  `player_ticks` is already ~65 MB of JSON, so aggregate in SQL instead of
+  fetching raw ticks.
+- **Numbers:** BIGINT columns (`COUNT(*)`, `match_id`, `account_id`, …) come back
+  as plain JS numbers. Values above 2^53, which a JS number can't hold exactly,
+  come back as strings. That includes **64-bit `steam_id`s**, so compare those as
+  strings or use `account_id` instead.
+- **Read-only and sandboxed:** the database is opened read-only, and queries
+  can't read or write other files on disk (`read_csv`, `COPY … TO` and `ATTACH`
+  are blocked).
+- **Running ingest at the same time:** the server only holds the database open
+  while a query is running, so `addMatch.py` can write between queries. A query
+  sent while `addMatch.py` holds its write lock fails with HTTP 503 and a "Could
+  not set lock" error; retry it once the write finishes.
+- **Cancelling:** pass an `AbortSignal` as the third argument. Aborting the fetch
+  (or reloading the page) also stops the query on the server.
+- **Database path:** `scripts/deadlock.duckdb` by default; set `DUCKDB_PATH` to
+  use another file, e.g. `DUCKDB_PATH=/path/to/other.duckdb npm run dev`.
 
-**After a game update changes the map**, delete `map_export/dl_midtown_collision.vtp`
-*and* the `.glb` to re-export. Deleting only the `.vtp` rebuilds from the old export.
+`/api/query` exists only in `npm run dev` and `npm run preview`. A static
+`npm run build` output has no server, so it can't query the database on its own.
+
+**Why not DuckDB-WASM in the browser:** it has to load the database into browser
+memory, which for a multi-GB file exhausts RAM. It also lags behind: the latest
+DuckDB-WASM can't open files written by DuckDB 2.x.
 
 ---
 
-## How the viewer works
+## Map
 
-`queryLocations.py` is split into two parts: a **query function** that decides
-*what* to show, and `show()` that draws it.
+The web app's 3D map is the game's own geometry, taken from your Deadlock install
+by `scripts/exportMap.py`. It runs three steps, and each one is cached, so a
+re-run starts from the latest file that already exists:
 
-```python
-df, color_map, title = generate_shmank_sided_death_map()   # or ..._kill_map()
-show(df, color_map, title)
+```
+Deadlock install ──► Source2Viewer-CLI ──► map_export/maps/dl_midtown/world_physics_physics.glb
+ (dl_midtown.vpk)      (tools/vrf/)              │  keep solid layers, game coordinates, trim
+                                                 ▼
+                                      map_export/dl_midtown_collision.vtp
+                                                 │  simplify, three.js axes, height colours,
+                                                 ▼  meshopt compression
+                                      public/models/dl_midtown.glb  (+ dl_midtown.json)
 ```
 
-### Query functions
+1. **Game files → glTF.** `Source2Viewer-CLI` pulls
+   `maps/dl_midtown/world_physics.vmdl_c` out of
+   `…/Deadlock/game/citadel/maps/dl_midtown.vpk` (the install path is `GAME_DIR`
+   in the script). The result (~310 MB) is the map's **collision mesh**: the
+   invisible shape the game uses for walking and blocking, so death positions sit
+   right on it.
+2. **Clean up** into `map_export/dl_midtown_collision.vtp` (~34 MB, ~2.8M
+   triangles). The collision mesh is split into named layers, and only the ones
+   that are real geometry are kept:
+   `physics_group_foliage` (streets, buildings),
+   `physics_Citadel_Camera_Can_Pass_Through_solid_foliage` (props, railings),
+   `physics_Citadel_Foliage_foliage`,
+   `physics_Citadel_BlockCamera_Citadel_Camera_Can_Pass_Through_solid_foliage`,
+   `physics_Citadel_BlockCamera_solid_foliage`, `physics_window_glass`,
+   `physics_blocklight_blocklos_blocksound_solid_concrete`. The rest are
+   invisible walls, player clips, sky and line-of-sight blockers. The mesh is
+   converted to game coordinates and trimmed to the playable area (±10,752
+   units on x and y, plus 1,500).
+3. **Web export** to `public/models/dl_midtown.glb`:
+   - Simplified to ~500k triangles (`--triangles N` to change; `0` keeps all).
+   - Height colouring (`gist_earth_r` over game z −1,000 to 4,000) baked into
+     vertex colours (`--no-colors` to skip and colour it in a shader instead).
+   - Material is double-sided and translucent (opacity 0.05). There are no
+     normals, so three.js draws it flat-shaded.
+   - Compressed with `@gltf-transform/cli` (meshopt), via `npx`, from ~11.5 MB to
+     ~2.4 MB. drei's `useGLTF` decodes this automatically. Skipped if Node is
+     missing or with `--no-compress`.
+   - `dl_midtown.json` next to it records the axes, bounds, colours and whether
+     it's compressed.
 
-Each one runs SQL against the database and returns:
+**Loading it in React** (React Three Fiber + drei; `public/` is served at `/`):
 
-- `df`, one row per marker, with at least: `death_pos_x/y/z`, `match_id`,
-  `label`, `victim_name`, `victim_hero`, `killer_name`, `killer_hero`, `startTime`.
-- `color_map`, `label → (r, g, b)` in 0–1.
-- a title shown in the corner of the window.
+```tsx
+const { scene } = useGLTF("/models/dl_midtown.glb");
+return <primitive object={scene} />;
+```
 
-Positions come from `player_deaths` (the API's death list). That table has the
-victim's and killer's positions and the killer's account and hero. The queries
-join `players` twice (once as victim, once as killer) for names, and `matches` for
-the start time. Because the killer join is an inner `JOIN`, deaths to troopers,
-towers or the mid boss (no killer account) are left out.
+**Coordinates.** Database positions and the map line up once both use the same
+axes. The web `.glb` stays in game units (inches) but is Y-up like three.js:
 
-To add a new view, copy one of the functions, change the `WHERE`, and call it in
-the `__main__` block.
+```
+three (x, y, z) = (game_x, game_z, -game_y)
+```
 
-### Drawing
+Apply that to `death_pos_x/y/z` (and any other position) before placing it in the
+scene. `game_to_three()` in the script does the same thing in Python. Death
+positions are at the player's feet; the old desktop viewer raised markers 40 units
+so they sat on the floor.
 
-- **Map:** the cached mesh, shaded by height with the `bone` colour scale (dark
-  low, light high). It's translucent at one opacity everywhere (`MAP_OPACITY`).
-  High areas look more solid only because light colours stand out against the
-  black background, and because looking through several stacked surfaces adds up.
-  *Depth peeling* (`DEPTH_PEELS`) makes VTK draw overlapping see-through walls in
-  the right order; lower it if moving around feels slow.
-- **Markers:** real 3D spheres (`MARKER_RADIUS` in game units, lifted 40 units off
-  the floor because death positions are at the feet). They're sized in the world,
-  so they shrink with distance like the buildings do.
-- **Clicking** shoots a ray from the mouse; the first sphere it hits is matched to
-  the nearest death position, which is highlighted and described in the corner.
+The raw glTF from step 1 is in metres with Y up, so step 2 divides by 0.0254 and
+reorders the axes: game `x = Z`, `y = X`, `z = Y`. This was checked by matching
+death positions to the nearest map surface (median 3 units away) and by lining up
+the API's minimap image (`/v1/assets/map`) with the mesh viewed from above.
 
-### Controls (`controls.py`)
+**After a game update changes the map**, delete `map_export/` and run the script
+again. Deleting only the `.vtp` rebuilds it from the old game export.
 
-VTK's normal controls orbit around a point, and its built-in keys clash with WASD
-(`w` = wireframe, `e` = quit). `FlyControls` replaces them with a noclip-style
-camera: the camera is stored as a position plus yaw/pitch, a timer (~60×/s) moves
-it while keys are held, and mouse drags turn it.
-
-| Key | Action |
-|---|---|
-| W A S D | move (W flies the way you're looking) |
-| Space / C (or Ctrl) | up / down |
-| drag with either button | look around |
-| Shift | 4× faster; scroll wheel changes base speed |
-| click | details for a marker |
-| `[` `]` | map more / less see-through |
-| `-` `=` | narrower / wider field of view |
-| `,` `.` | smaller / bigger markers |
-| R / Q or Esc | reset view / close |
-
-Defaults (speed, field of view, look sensitivity, start position) are constants at
-the top of `controls.py`.
+`map_export/`, `public/models/` and `tools/` are gitignored, since they contain
+Valve's game files and geometry. A fresh clone has to run the export, which needs
+Deadlock installed and `tools/vrf/` downloaded from
+[ValveResourceFormat's releases](https://github.com/ValveResourceFormat/ValveResourceFormat/releases).
 
 ---
 
 ## Using the database directly
 
 ```bash
-duckdb deadlock.duckdb
+duckdb scripts/deadlock.duckdb
 ```
 
 ```python
 import duckdb
-con = duckdb.connect("deadlock.duckdb", read_only=True)
+con = duckdb.connect("scripts/deadlock.duckdb", read_only=True)
 df = con.sql("SELECT * FROM players").df()     # .pl() for Polars
 ```
 
-Only one process can open the file for writing. Use `read_only=True` for
-notebooks and the viewer so they can stay open while ingesting.
+Only one process can open the file for writing, and while it does, no other
+process can open it at all (not even read-only). Use `read_only=True` for
+notebooks so ingest can run while they're closed. Close them before running
+`addMatch.py`, or it fails to get its lock. The web app handles this itself; see
+[above](#how-the-web-app-queries-the-database).
 
 Names in the lookup tables are internal (`upgrade_kinetic_sash`). Shop items start
 with `upgrade_`; `player_items` / `item_purchases` also contain ability unlocks.
@@ -302,7 +365,7 @@ with `upgrade_`; `player_items` / `item_purchases` also contain ability unlocks.
 ```python
 import duckdb
 match_id = 146185989
-con = duckdb.connect("deadlock.duckdb")
+con = duckdb.connect("scripts/deadlock.duckdb")
 tables = [t for (t,) in con.execute(
     "SELECT DISTINCT table_name FROM information_schema.columns WHERE column_name = 'match_id'"
 ).fetchall()]
@@ -312,10 +375,9 @@ for t in tables:
 con.execute("COMMIT")
 ```
 
-**Rebuild everything:** delete or rename `deadlock.duckdb` and run
-`addAllByPlayer.py`. Needed after changing `TICK_SAMPLING` if you want old
-matches at the new resolution. `deadlock.duckdb.bak`, if present, is from before
-the full-data rewrite and can be deleted.
+**Rebuild everything:** delete or rename `scripts/deadlock.duckdb` and run
+`addAllByPlayer.py` (from `scripts/`). Needed after changing `TICK_SAMPLING` if you want old
+matches at the new resolution.
 
 **When a match fails:**
 
