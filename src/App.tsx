@@ -62,6 +62,8 @@ interface HeroStats {
   total_deaths: number
 }
 
+
+
 export function HeroList({ allHeroStats }: { allHeroStats: HeroStats[] }) {
   return (
     <div>
@@ -101,15 +103,28 @@ export function IndexLineChart({ allHeroStats }: { allHeroStats: HeroStats[] }) 
   );
 }
 
+
+
+
+
+
+/**************************************************
+
+MAIN ENTRY POINT
+
+****************************************************/
+
 export default function MatchesCountTest() {
   const [error, setError] = useState<string | null>(null);
   const [greeting, setGreeting] = useState<string>("Enter a Deadlock ID");
-  const [replay, setReplay] = useState<string>("No Replay");
   const [matchCount, setMatchCount] = useState<number | null>(null);
   const [totalWins, setTotalWins] = useState<number | null>(null);
   const [allHeroStats, setAllHeroStats] = useState<HeroStats[]>([]);
-
   const [wanted_id, setWantedID] = useState<number>(906921224);
+
+
+  const [mapType, setMapType] = useState<string>("deaths");
+
 
   // parse total matches
   useEffect(() => {
@@ -170,21 +185,42 @@ export default function MatchesCountTest() {
         placeholder="Enter text..."
       />
       {/* Play/Pause*/}
-      
+
 
       <IndexLineChart allHeroStats={allHeroStats} />
 
       {/* <h1>Deadlock Stats</h1>
 
-      {(matchCount !== null ? <p>Matches row count: {matchCount}</p> : <p>Loading...</p>)}
-      {(totalWins !== null ? <p>Total Matches Won: {totalWins}</p> : <p>Loading...</p>)}
-      {(matchCount !== null && totalWins !== null ? <p>Total Matches Lost: {matchCount - totalWins}</p> : <p>Loading...</p>)} */}
-
-      {/* {(allHeroStats !== null ? <HeroList allHeroStats={allHeroStats} /> : <p>Loading...</p>)} */}
-
 
       {/* <DeathMap accountId={wanted_id} /> */}
-      <ReplayMap matchId={146574328} />
+
+      <div>Select A Map Type</div>
+
+      <div className="flex justify-center">
+        <input
+          type="button"
+          value="All Deaths"
+          onClick={() => { setMapType("deaths") }}
+        />
+        <input
+          type="button"
+          value={"All Kils"}
+          onClick={() => { setMapType("kills") }} // DOESNT HAVE MAP YET
+        />
+        <input
+          type="button"
+          value="Replay (WIP)"
+          onClick={() => { setMapType("replay") }}
+        />
+
+      </div>
+
+
+      {mapType == "replay" && (<ReplayMap />)}
+      {mapType == "deaths" && (<DeathMap accountId={wanted_id} />)}
+
+
+      <h1></h1>
 
     </>
   );

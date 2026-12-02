@@ -28,6 +28,9 @@ export interface MapPoint {
   color?: string;
   /** Shown in a popup when the point is clicked. */
   label?: ReactNode;
+
+  type : string;
+  radius : number
 }
 
 export default function MapPoints({
@@ -59,7 +62,7 @@ export default function MapPoints({
     m.count = points.length;
     points.forEach((p, i) => {
       dummy.position.set(...gameToThree(p.x, p.y, p.z + lift));
-      dummy.scale.setScalar(radius);
+      dummy.scale.setScalar(p.type == "trooper_boss" ? 50 : p.radius);
       dummy.updateMatrix();
       m.setMatrixAt(i, dummy.matrix);
       m.setColorAt(i, color.set(p.color ?? defaultColor));
