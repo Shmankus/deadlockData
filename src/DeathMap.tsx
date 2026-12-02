@@ -70,6 +70,8 @@ export default function DeathMap({ accountId }: { accountId: number }) {
         x: r.death_pos_x,
         y: r.death_pos_y,
         z: r.death_pos_z,
+        radius: 50,
+        type: "player",
         color: TEAM_COLORS[r.team],
         label: (
           <>
