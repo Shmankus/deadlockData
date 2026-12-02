@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { query } from "./db";
 import DeathMap from "./DeathMap";
 
-import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, XAxis, YAxis ,ResponsiveContainer,Tooltip} from 'recharts';
+import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, XAxis, YAxis, ResponsiveContainer, Tooltip } from 'recharts';
 
 
 // Adjust the relative path ('./assets/gloats/...' vs '../assets/gloats/...') to match your file location
@@ -105,23 +105,33 @@ export default function MatchesCountTest() {
   const [totalWins, setTotalWins] = useState<number | null>(null);
   const [allHeroStats, setAllHeroStats] = useState<HeroStats[]>([]);
 
+  const [wanted_id, setWantedID] = useState<number>(0);
+
   // parse total matches
   useEffect(() => {
     const controller = new AbortController();
-    query<{ total: number }>("SELECT COUNT(*) AS total FROM matches m JOIN players p ON m.match_id = p.match_id WHERE account_id = 906921224", [], controller.signal)
+    query<{ total: number }>(`SELECT COUNT(*) AS total FROM matches m JOIN players p ON m.match_id = p.match_id WHERE account_id = ${wanted_id}`, [], controller.signal)
       .then(({ rows }) => setMatchCount(rows[0]?.total ?? 0))
       .catch((err) => {
         if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err));
       });
 
-    query<{ total: number }>("SELECT COUNT(*) AS total FROM matches m JOIN players p ON m.match_id = p.match_id WHERE account_id = 906921224 AND (p.team + 2) = m.winning_team_num ", [], controller.signal)
+    query<{ total: number }>(`SELECT COUNT(*) AS total FROM matches m JOIN players p ON m.match_id = p.match_id WHERE account_id = ${wanted_id} AND (p.team + 2) = m.winning_team_num `, [], controller.signal)
       .then(({ rows }) => setTotalWins(rows[0]?.total ?? 0))
       .catch((err) => {
         if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err));
       });
 
-
-    query<HeroStats>("SELECT ps.hero_id, h.name, SUM(kills) AS total_kills, SUM(deaths) AS total_deaths FROM player_stats ps JOIN hero_names h ON ps.hero_id = h.hero_id WHERE account_id = 906921224 GROUP BY ps.hero_id, h.name", [], controller.signal)
+    query<HeroStats>(`SELECT
+      p.hero_id,
+      h.name        AS name,
+      SUM(p.kills)  AS total_kills,
+      SUM(p.deaths) AS total_deaths
+      FROM players p
+      LEFT JOIN hero_names h ON h.hero_id = p.hero_id
+      WHERE p.account_id = ${wanted_id}
+      GROUP BY p.hero_id, h.name
+    ORDER BY total_kills DESC;`, [], controller.signal)
       .then(({ rows }) => {
         setAllHeroStats(rows as HeroStats[]);
       })
@@ -131,20 +141,22 @@ export default function MatchesCountTest() {
 
 
     return () => controller.abort();
-  }, []);
-
-
+  }, [wanted_id]);
 
   // any errors stops the page
   if (error) return <pre>Error: {error}</pre>;
 
-
-
-
-
-
   return (
     <>
+     <input
+        id="username"
+        type="text"
+        value={wanted_id?.toString()}
+        onChange={(e) => setWantedID(Number.isNaN(parseInt(e.target.value)) ? 0 : parseInt(e.target.value))}
+        placeholder="Enter text..."
+      />
+
+
       <IndexLineChart allHeroStats={allHeroStats} />
 
       {/* <h1>Deadlock Stats</h1>
@@ -155,7 +167,8 @@ export default function MatchesCountTest() {
 
       {/* {(allHeroStats !== null ? <HeroList allHeroStats={allHeroStats} /> : <p>Loading...</p>)} */}
 
-      <DeathMap accountId={906921224} />
+
+      <DeathMap accountId={wanted_id} />
 
     </>
   );
