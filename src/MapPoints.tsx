@@ -16,6 +16,10 @@ import { Color, Object3D, type InstancedMesh } from "three";
 import { gameToThree } from "./mapCoords";
 
 export interface MapPoint {
+  /** Identifies the point across updates (e.g. a player's account id), so a
+   *  clicked point stays selected when the points move or reorder. Defaults to
+   *  the point's index. */
+  id?: string | number;
   /** Game coordinates, e.g. death_pos_x / death_pos_y / death_pos_z. */
   x: number;
   y: number;
@@ -40,13 +44,19 @@ export default function MapPoints({
   defaultColor?: string;
 }) {
   const mesh = useRef<InstancedMesh>(null);
-  const [selected, setSelected] = useState<number | null>(null);
+  const [selectedId, setSelectedId] = useState<string | number | null>(null);
+
+  // InstancedMesh has a fixed capacity, and changing it means rebuilding the mesh
+  // (a visible flicker). Round it up to a power of two and draw only the first
+  // points.length instances, so small changes in the count don't rebuild it.
+  const capacity = Math.max(16, 2 ** Math.ceil(Math.log2(Math.max(points.length, 1))));
 
   useLayoutEffect(() => {
     const m = mesh.current;
     if (!m) return;
     const dummy = new Object3D();
     const color = new Color();
+    m.count = points.length;
     points.forEach((p, i) => {
       dummy.position.set(...gameToThree(p.x, p.y, p.z + lift));
       dummy.scale.setScalar(radius);
@@ -59,20 +69,21 @@ export default function MapPoints({
     m.computeBoundingSphere(); // so clicks hit the points where they are now
   }, [points, radius, lift, defaultColor]);
 
-  const sel = selected !== null ? points[selected] : undefined;
+  const sel =
+    selectedId === null ? undefined : points.find((p, i) => (p.id ?? i) === selectedId);
 
   return (
     <>
       <instancedMesh
-        // An InstancedMesh has a fixed capacity, so rebuild it when the count changes.
-        key={points.length}
+        key={capacity}
         ref={mesh}
-        args={[undefined, undefined, points.length]}
+        args={[undefined, undefined, capacity]}
         onClick={(e: ThreeEvent<MouseEvent>) => {
           e.stopPropagation(); // only the nearest point, not the ones behind it
-          setSelected(e.instanceId ?? null);
+          const i = e.instanceId;
+          setSelectedId(i === undefined ? null : (points[i]?.id ?? i));
         }}
-        onPointerMissed={() => setSelected(null)}
+        onPointerMissed={() => setSelectedId(null)}
         onPointerOver={() => (document.body.style.cursor = "pointer")}
         onPointerOut={() => (document.body.style.cursor = "")}
       >

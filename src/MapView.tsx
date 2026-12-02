@@ -51,7 +51,7 @@ export default function MapView({
       >
         <color attach="background" args={["#0b0d12"]} />
         <ambientLight intensity={1.5} />
-        <directionalLight position={[5000, 20000, 8000]} intensity={1.5} />
+        <directionalLight position={[5000, 20000, 8000]} intensity={.2} />
         <Suspense fallback={null}>
           <DeadlockMap opacity={opacity} />
           {children}
@@ -70,6 +70,9 @@ export default function MapView({
           type="range" min={0.02} max={1} step={0.01} value={opacity}
           onChange={(e) => setOpacity(Number(e.target.value))}
         />
+
+
+
       </label>
 
       {/* Download progress bar while the .glb loads */}

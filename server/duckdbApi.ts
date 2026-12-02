@@ -14,7 +14,7 @@ import type { Connect, Plugin } from "vite";
 // Results larger than this are cut off (and flagged `truncated`), so a stray
 // `SELECT * FROM player_ticks` can't send millions of rows to the browser
 // (50k rows of player_ticks is already ~65 MB of JSON). Aggregate in SQL.
-const MAX_ROWS = 50_000;
+const MAX_ROWS = 500_000;
 
 const BIG_INT_TYPES = new Set<DuckDBTypeId>([
   DuckDBTypeId.BIGINT,

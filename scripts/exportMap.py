@@ -67,7 +67,7 @@ NAME = "dl_midtown"
 DEFAULT_TRIANGLES = 500_000
 MAP_OPACITY = 0.05             # material opacity baked into the .glb
 COLORMAP = "gist_earth_r"      # height colouring, same as the old desktop viewer
-HEIGHT_RANGE = (-1000, 4000)   # game z (up) mapped onto the colormap
+HEIGHT_RANGE = (-3000, 4000)   # game z (up) mapped onto the colormap
 GLTF_TRANSFORM = "@gltf-transform/cli@4.5.1"
 
 

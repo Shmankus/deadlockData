@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { query } from "./db";
 import DeathMap from "./DeathMap";
-
+import ReplayMap from "./replayMap";
+import './index.css'
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, XAxis, YAxis, ResponsiveContainer, Tooltip } from 'recharts';
 
 
@@ -101,15 +102,23 @@ export function IndexLineChart({ allHeroStats }: { allHeroStats: HeroStats[] }) 
 
 export default function MatchesCountTest() {
   const [error, setError] = useState<string | null>(null);
+  const [greeting, setGreeting] = useState<string>("Enter a Deadlock ID");
+  const [replay, setReplay] = useState<string>("No Replay");
   const [matchCount, setMatchCount] = useState<number | null>(null);
   const [totalWins, setTotalWins] = useState<number | null>(null);
   const [allHeroStats, setAllHeroStats] = useState<HeroStats[]>([]);
 
-  const [wanted_id, setWantedID] = useState<number>(0);
+  const [wanted_id, setWantedID] = useState<number>(906921224);
 
   // parse total matches
   useEffect(() => {
     const controller = new AbortController();
+    query<{ player_name: string }>(`SELECT DISTINCT player_name from players WHERE account_id = ${wanted_id}`, [], controller.signal)
+      .then(({ rows }) => setGreeting("Welcome " + (rows[0]?.player_name ?? "") + "!"))
+      .catch((err) => {
+        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err));
+      });
+
     query<{ total: number }>(`SELECT COUNT(*) AS total FROM matches m JOIN players p ON m.match_id = p.match_id WHERE account_id = ${wanted_id}`, [], controller.signal)
       .then(({ rows }) => setMatchCount(rows[0]?.total ?? 0))
       .catch((err) => {
@@ -147,15 +156,20 @@ export default function MatchesCountTest() {
   if (error) return <pre>Error: {error}</pre>;
 
   return (
+
+
+
     <>
-     <input
+      <h1>{greeting}</h1>
+      <input
         id="username"
         type="text"
         value={wanted_id?.toString()}
         onChange={(e) => setWantedID(Number.isNaN(parseInt(e.target.value)) ? 0 : parseInt(e.target.value))}
         placeholder="Enter text..."
       />
-
+      {/* Play/Pause*/}
+      
 
       <IndexLineChart allHeroStats={allHeroStats} />
 
@@ -168,7 +182,8 @@ export default function MatchesCountTest() {
       {/* {(allHeroStats !== null ? <HeroList allHeroStats={allHeroStats} /> : <p>Loading...</p>)} */}
 
 
-      <DeathMap accountId={wanted_id} />
+      {/* <DeathMap accountId={wanted_id} /> */}
+      <ReplayMap matchId={146574328} />
 
     </>
   );
