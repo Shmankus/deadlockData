@@ -31,6 +31,7 @@ interface HeroTickProps {
 }
 
 
+
 function CustomHeroTick({ x = 0, y = 0, payload }: HeroTickProps) {
   const heroName = payload?.value ?? "";
   const imageSrc = gloatImages[heroName]; // Dynamically picks the image for each hero

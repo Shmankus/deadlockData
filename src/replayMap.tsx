@@ -1,15 +1,10 @@
 // A player's deaths or kills on the 3D map, coloured by the dead player's team
 // (red = Hidden King, blue = Archmother). Click a point for who killed whom.
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { query } from "./db";
 import MapPoints, { type MapPoint } from "./MapPoints";
 import MapView from "./MapView";
-
-
-
-
-
 
 interface PlayerRow {
   tick: number;
@@ -32,21 +27,21 @@ export default function ReplayMap({ matchId }: { matchId: number }) {
 
 
   const [currTick, setCurrTick] = useState<number>(0);
+  const [replaySpeed, setReplaySpeed] = useState<number>(20); // base speed is 125
+  const [replayPlaying, setReplayPlaying] = useState<boolean>(true)
 
 
   useEffect(() => {
-    const interval = setInterval(() => {
-      // Use the updater function (prev => ...) to avoid stale state
-      setCurrTick((prev) => prev + 1);
-    }, 125); // real time
+    if (!replayPlaying) return;
+    const id = setInterval(() => setCurrTick((t) => t + 1), replaySpeed);
+    return () => clearInterval(id);
+  }, [replayPlaying, replaySpeed]);
 
-    // Cleanup: stops the interval when the component unmounts
-    return () => clearInterval(interval);
-  }, []); // Empty array ensures the interval is only created once
+
+
+
   const [rows, setRows] = useState<PlayerRow[]>([]);
   const [error, setError] = useState<string | null>(null);
-
-
 
   const DEATHS_SQL = `
   SELECT pt.tick, p.account_id, pt.hero_id, hn.name, p.player_name, p.team, pt.x, pt.y, pt.z
@@ -101,6 +96,7 @@ export default function ReplayMap({ matchId }: { matchId: number }) {
 
   const frame = frames.length ? frames[currTick % frames.length] : [];
 
+
   return (
     <section>
       <div className="flex justify-center">
@@ -111,8 +107,8 @@ export default function ReplayMap({ matchId }: { matchId: number }) {
         />
         <input
           type="button"
-          value="No Replay"
-          onClick={() => { console.log("hi") }}
+          value={!replayPlaying ? "||" : ">|"}
+          onClick={() => setReplayPlaying((p) => !p)}
         />
         <input
           type="button"
