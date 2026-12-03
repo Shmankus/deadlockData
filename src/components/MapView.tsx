@@ -59,21 +59,21 @@ export default function MapView({
         <OrbitControls makeDefault target={[0, 0, 0]} maxDistance={50000} />
       </Canvas>
 
-      <label
+      {/* <label
         style={{
           position: "absolute", top: 8, left: 8, padding: "4px 8px",
           color: "#ddd", background: "rgba(0,0,0,0.5)", borderRadius: 4, fontSize: 13,
         }}
       >
-        {/* Map opacity{" "}
+        Map opacity{" "}
         <input
           type="range" min={0.02} max={1} step={0.01} value={opacity}
           onChange={(e) => setOpacity(Number(e.target.value))}
-        /> */}
+        />
 
 
 
-      </label>
+      </label> */}
 
       {/* Download progress bar while the .glb loads */}
       <Loader />
