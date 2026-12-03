@@ -2,8 +2,8 @@
 // (red = Hidden King, blue = Archmother). Click a point for who killed whom.
 
 import { useEffect, useMemo, useState } from "react";
-import { query } from "./db";
-import MapPoints, { type MapPoint } from "./components/MapPoints";
+import { query } from "../utils/db";
+import MapPoints, { type MapPoint } from "../components/MapPoints";
 import MapView from "./MapView";
 
 interface DeathRow {

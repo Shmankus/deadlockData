@@ -156,12 +156,12 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
   const [matchId, setWantedMatchId] = useState<number>(0) // test 146574328
   const [totalMatchTicks, setTotalMatchTicks] = useState<number>(0)
   const [currFrame, setcurrFrame] = useState<number>(0);
-  const [replaySpeed, setReplaySpeed] = useState<number>(20); // real time speed is 125
+  const [replaySpeed, setReplaySpeed] = useState<number>(6); // real time delay is 125
   const [replayPlaying, setReplayPlaying] = useState<boolean>(true);
 
   useEffect(() => {
     if (!replayPlaying) return;
-    const id = setInterval(() => setcurrFrame((t) => t + 1), replaySpeed);
+    const id = setInterval(() => setcurrFrame((t) => t + 1), 125/replaySpeed);
     return () => clearInterval(id);
   }, [replayPlaying, replaySpeed]);
 
@@ -446,20 +446,6 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
 
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
   return (
     <section className="bg-[#0b0d12]">
       <div className="grid grid-cols-3 gap-4">
@@ -485,20 +471,30 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
             <input
               type="button"
               value="<<<"
-              onClick={() => { setcurrFrame(prev => prev - (60 * 8)) }}
+              onClick={() => { setReplaySpeed(prev => Math.max(.5, prev - .5)) }}
             />
             <input
               type="button"
-              value={!replayPlaying ? "||" : ">|"}
+              value={!replayPlaying ? "||" : (replaySpeed) + "x"}
               onClick={() => setReplayPlaying((p) => !p)}
             />
             <input
               type="button"
               value=">>>"
-              onClick={() => { setcurrFrame(prev => prev + (60 * 8)) }}
+              onClick={() => { setReplaySpeed(prev => Math.min(50, prev + .5)) }}
             />
           </div>
           <div>{formatTime(frameTick / 64)} / {formatTime(totalMatchTicks / 64)}</div>
+                <input
+        id="volume-slider"
+        type="range"
+        min={0}
+        max={totalFrames}
+        step={1}
+        value={currFrame}
+        onChange={(e) => setcurrFrame(Number(e.target.value))}
+        className="w-full cursor-pointer accent-blue-600"
+      />
         </div>
 
         <div>Archmother Stats
