@@ -98,9 +98,9 @@ export function IndexLineChart({ allHeroStats }: { allHeroStats: HeroStats[] }) 
 }
 
 /**************************************************
-
-MAIN ENTRY POINT
-
+*
+* MAIN ENTRY POINT
+*
 ****************************************************/
 
 export default function MatchesCountTest() {

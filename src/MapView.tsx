@@ -41,7 +41,7 @@ export default function MapView({
   /** Extra scene content (e.g. death markers), placed in scene coordinates. */
   children?: ReactNode;
 }) {
-  const [opacity, setOpacity] = useState(0.15);
+  const [opacity, setOpacity] = useState(0.02);
 
   return (
     <div style={{ position: "relative", width: "100%", height }}>
