@@ -47,7 +47,7 @@ export default function MapView({
     <div style={{ position: "relative", width: "100%", height }}>
       <Canvas
         // The map is ~24,500 units across and ~10,000 tall.
-        camera={{ position: [0, 16000, 16000], fov: 50, near: 10, far: 100000 }}
+        camera={{ position: [0, 20000, 0], fov: 60, near: 10, far: 100000 }}
       >
         <color attach="background" args={["#0b0d12"]} />
         <ambientLight intensity={1.5} />
@@ -65,11 +65,11 @@ export default function MapView({
           color: "#ddd", background: "rgba(0,0,0,0.5)", borderRadius: 4, fontSize: 13,
         }}
       >
-        Map opacity{" "}
+        {/* Map opacity{" "}
         <input
           type="range" min={0.02} max={1} step={0.01} value={opacity}
           onChange={(e) => setOpacity(Number(e.target.value))}
-        />
+        /> */}
 
 
 
