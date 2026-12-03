@@ -5,7 +5,6 @@ import ReplayMap from "./replayMap";
 import './index.css'
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, XAxis, YAxis, ResponsiveContainer, Tooltip } from 'recharts';
 
-
 // Adjust the relative path ('./assets/gloats/...' vs '../assets/gloats/...') to match your file location
 const gloatModules = import.meta.glob<{ default: string }>(
   './assets/gloats/*.{png,jpg,jpeg,svg,webp,gif}',
@@ -30,12 +29,9 @@ interface HeroTickProps {
   };
 }
 
-
-
 function CustomHeroTick({ x = 0, y = 0, payload }: HeroTickProps) {
   const heroName = payload?.value ?? "";
   const imageSrc = gloatImages[heroName]; // Dynamically picks the image for each hero
-
   return (
     <g transform={`translate(${x},${y})`}>
       {imageSrc ? (
@@ -61,8 +57,6 @@ interface HeroStats {
   total_kills: number,
   total_deaths: number
 }
-
-
 
 export function HeroList({ allHeroStats }: { allHeroStats: HeroStats[] }) {
   return (
@@ -103,11 +97,6 @@ export function IndexLineChart({ allHeroStats }: { allHeroStats: HeroStats[] }) 
   );
 }
 
-
-
-
-
-
 /**************************************************
 
 MAIN ENTRY POINT
@@ -121,10 +110,7 @@ export default function MatchesCountTest() {
   const [totalWins, setTotalWins] = useState<number | null>(null);
   const [allHeroStats, setAllHeroStats] = useState<HeroStats[]>([]);
   const [wanted_id, setWantedID] = useState<number>(906921224);
-
-
   const [mapType, setMapType] = useState<string>("deaths");
-
 
   // parse total matches
   useEffect(() => {
@@ -163,8 +149,6 @@ export default function MatchesCountTest() {
       .catch((err) => {
         if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err));
       });
-
-
     return () => controller.abort();
   }, [wanted_id]);
 
@@ -172,9 +156,6 @@ export default function MatchesCountTest() {
   if (error) return <pre>Error: {error}</pre>;
 
   return (
-
-
-
     <>
       <h1>{greeting}</h1>
       <input
@@ -186,12 +167,9 @@ export default function MatchesCountTest() {
       />
       {/* Play/Pause*/}
 
-
       <IndexLineChart allHeroStats={allHeroStats} />
 
       {/* <h1>Deadlock Stats</h1>
-
-
       {/* <DeathMap accountId={wanted_id} /> */}
 
       <div>Select A Map Type</div>
@@ -199,28 +177,19 @@ export default function MatchesCountTest() {
       <div className="flex justify-center">
         <input
           type="button"
-          value="All Deaths"
+          value="All Deaths Or Kills"
           onClick={() => { setMapType("deaths") }}
-        />
-        <input
-          type="button"
-          value={"All Kils"}
-          onClick={() => { setMapType("kills") }} // DOESNT HAVE MAP YET
         />
         <input
           type="button"
           value="Replay (WIP)"
           onClick={() => { setMapType("replay") }}
         />
-
       </div>
-
-
       {mapType == "replay" && (<ReplayMap />)}
       {mapType == "deaths" && (<DeathMap accountId={wanted_id} />)}
 
-
-      <h1></h1>
+      <h1></h1> 
 
     </>
   );

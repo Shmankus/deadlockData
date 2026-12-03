@@ -87,13 +87,13 @@ export default function DeathMap({ accountId }: { accountId: number }) {
 
   return (
     <section>
-      <h2>
+      <div className="bg-[#0b0d12]">
         <select value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
           <option value="deaths">Deaths</option>
           <option value="kills">Kills</option>
         </select>{" "}
         on the map ({rows.length})
-      </h2>
+      </div>
       {error && <pre>Error: {error}</pre>}
       <MapView>
         <MapPoints points={points} />

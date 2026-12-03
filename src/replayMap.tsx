@@ -16,7 +16,7 @@ interface PlayerRow {
   name: string;
   player_name: string;
 
-
+  hero_id: number,
   // extras
   kills: number;
   deaths: number;
@@ -56,6 +56,37 @@ interface BossRow {
   team_num: number;
 }
 
+
+function mapRangeToHex(
+  value: number,
+  minVal: number,
+  maxVal: number,
+  startHex: string,
+  endHex: string
+): string {
+  const ratio =
+    maxVal === minVal
+      ? 0
+      : (Math.min(Math.max(value, minVal), maxVal) - minVal) / (maxVal - minVal);
+  const hexToRgb = (hex: string): [number, number, number] => {
+    const clean = hex.replace(/^#/, '');
+    const full = clean.length === 3
+      ? clean.split('').map((c) => c + c).join('')
+      : clean;
+    const num = parseInt(full, 16);
+    return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+  };
+  const [r1, g1, b1] = hexToRgb(startHex);
+  const [r2, g2, b2] = hexToRgb(endHex);
+  const toHex = (n: number) => Math.round(n).toString(16).padStart(2, '0');
+  const r = toHex(r1 + ratio * (r2 - r1));
+  const g = toHex(g1 + ratio * (g2 - g1));
+  const b = toHex(b1 + ratio * (b2 - b1));
+  return `#${r}${g}${b}`;
+}
+
+
+
 function formatTime(totalSeconds: number) {
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = Math.floor(totalSeconds % 60);
@@ -64,6 +95,8 @@ function formatTime(totalSeconds: number) {
 }
 
 const TEAM_COLORS: Record<number, string> = { 0: "#d7191c", 1: "#82dcff" };
+
+const TEAM_COLORS_RANGE: Record<number, string[]> = { 0: ["#ffd517", "#d7191c"], 1: ["#995aff", "#82ffc9"] };
 
 // troopers are stored every 64 ticks (TICK_SAMPLING in scripts/addMatch.py)
 const TROOPER_TICK_STEP = 64;
@@ -75,7 +108,7 @@ export default function ReplayMap() {
   const [matchId, setWantedMatchId] = useState<number>(146574328)
   const [totalMatchTicks, setTotalMatchTicks] = useState<number>(0)
   const [currTick, setCurrTick] = useState<number>(0);
-  const [replaySpeed, setReplaySpeed] = useState<number>(20); // base speed is 125
+  const [replaySpeed, setReplaySpeed] = useState<number>(20); // real time speed is 125
   const [replayPlaying, setReplayPlaying] = useState<boolean>(true);
   const [loadingMap, setLoadingMap] = useState<boolean>(false);
 
@@ -83,11 +116,16 @@ export default function ReplayMap() {
   const [hiddenKingSouls, setHiddenKingSouls] = useState<number>(0);
   const [archmotherSouls, setArchmotherSouls] = useState<number>(0);
 
+
+
   useEffect(() => {
     if (!replayPlaying) return;
     const id = setInterval(() => setCurrTick((t) => t + 1), replaySpeed);
     return () => clearInterval(id);
   }, [replayPlaying, replaySpeed]);
+
+
+
 
   const [rows, setRows] = useState<PlayerRow[]>([]);
   const [trooperRows, setTrooperRows] = useState<TrooperRow[]>([]);
@@ -157,7 +195,7 @@ export default function ReplayMap() {
         x: r.x,
         y: r.y,
         z: r.z,
-        color: TEAM_COLORS[r.team],
+        color: mapRangeToHex(r.hero_id, 1, 44, TEAM_COLORS_RANGE[r.team][0], TEAM_COLORS_RANGE[r.team][1]),
         radius: 50,
         type: "player",
         label: (
@@ -236,7 +274,7 @@ export default function ReplayMap() {
     BOSS INFO PER TICK
   ****************************************************************************/
   const BOSS_SQL = `
-  SELECT tick, entity_id, team_num, lane, objective_type, x, y, z                    
+  SELECT tick, entity_id, team_num, lane, health,objective_type, x, y, z                    
   FROM objective_events
   WHERE match_id = ?
   ORDER BY tick, entity_id;
@@ -287,11 +325,7 @@ export default function ReplayMap() {
 
 
   // parse data to correct tick
-  const frameIndex = frames.length ? currTick % frames.length : 0;
-  const frame = frames[frameIndex] ?? [];
-  const frameTick = frameTicks[frameIndex] ?? 0;
-  const troopers = trooperFrames.get(frameTick - (frameTick % TROOPER_TICK_STEP)) ?? [];
-  const bosses = bossFrames[frameIndex] ?? [];
+
 
 
   const teamSouls = useMemo<[number, number][]>(() => {
@@ -310,6 +344,38 @@ export default function ReplayMap() {
     return out;
   }, [rows, frameTicks]);
 
+
+
+  const teamKills = useMemo<[number, number][]>(() => {
+    const latest = new Map<number, { team: number; kills: number }>(); // account_id -> latest
+    const out: [number, number][] = [];
+    let i = 0;
+    for (const tick of frameTicks) {
+      while (i < rows.length && rows[i].tick <= tick) {
+        const r = rows[i++];
+        latest.set(r.account_id, { team: r.team, kills: r.kills });
+      }
+      const sums: [number, number] = [0, 0];
+      for (const p of latest.values()) sums[p.team] += p.kills;
+      out.push(sums);
+    }
+    return out;
+  }, [rows, frameTicks]);
+
+
+
+  // Loop back to the start when the replay runs off either end. currTick counts
+  // frames (8 game ticks each), so compare it with frames.length, not totalMatchTicks.
+  useEffect(() => {
+    if (currTick >= frames.length || currTick < 0) setCurrTick(0);
+  }, [currTick, frames.length]);
+
+  const frameIndex = frames.length ? currTick % frames.length : 0;
+  const frame = frames[frameIndex] ?? [];
+  const frameTick = frameTicks[frameIndex] ?? 0;
+  const troopers = trooperFrames.get(frameTick - (frameTick % TROOPER_TICK_STEP)) ?? [];
+  const bosses = bossFrames[frameIndex] ?? [];
+  const [kills0, kills1] = teamKills[frameIndex] ?? [0, 0];
   const [souls0, souls1] = teamSouls[frameIndex] ?? [0, 0];
 
 
@@ -320,9 +386,8 @@ export default function ReplayMap() {
       <div className="grid grid-cols-3 gap-4">
         <div>
           Hidden King Stats
-          <div>
-            Souls: {souls0}
-          </div>
+          <div>Souls: {souls0}</div>
+          <div>kills: {kills0}</div>
         </div>
         <div>
           <input
@@ -341,7 +406,7 @@ export default function ReplayMap() {
             <input
               type="button"
               value="<<<"
-              onClick={() => { console.log("hi") }}
+              onClick={() => { setCurrTick(prev => prev - (60 * 8)) }}
             />
             <input
               type="button"
@@ -351,19 +416,21 @@ export default function ReplayMap() {
             <input
               type="button"
               value=">>>"
-              onClick={() => { console.log("hi") }}
+              onClick={() => { setCurrTick(prev => prev + (60 * 8)) }}
             />
           </div>
           <div>{formatTime(currTick / 8)} / {formatTime(totalMatchTicks / 64)}</div>
         </div>
 
         <div>Archmother Stats
-          <div>
-            Souls: {souls1}
-          </div>
+          <div>Souls: {souls1}</div>
+          <div>kills: {kills1}</div>
         </div>
       </div>
       {error && <pre>Error: {error}</pre>}
+
+
+
       <MapView>
         <MapPoints points={frame} />
         <MapPoints points={troopers} lift={20} />
