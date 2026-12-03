@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
-import { query } from "./db";
-import DeathMap from "./DeathMap";
-import ReplayMap from "./replayMap";
-import { Navbar } from "./Navbar";
-import { Settings } from "./settingsPage";
-import { About } from "./aboutPage";
+import { query } from "./utils/db";
+import DeathMap from "./components//DeathMap";
+import ReplayMap from "./components/replayMap";
+import { Navbar } from "./components/Navbar";
+import { Settings } from "./pages/settingsPage";
+import { About } from "./pages/aboutPage";
 import './index.css';
-import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, XAxis, YAxis, ResponsiveContainer, Tooltip } from 'recharts';
 import { BrowserRouter, Routes, Route, Router } from 'react-router-dom';
 // Adjust the relative path ('./assets/gloats/...' vs '../assets/gloats/...') to match your file location
 const gloatModules = import.meta.glob<{ default: string }>(
@@ -53,7 +52,6 @@ function CustomHeroTick({ x = 0, y = 0, payload }: HeroTickProps) {
     </g>
   );
 }
-
 
 /**************************************************
 *

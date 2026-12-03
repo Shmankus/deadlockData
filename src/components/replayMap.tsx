@@ -2,9 +2,9 @@
 // (red = Hidden King, blue = Archmother). Click a point for who killed whom.
 
 import { useEffect, useMemo, useState } from "react";
-import { query } from "./db";
+import { query } from "../utils/db";
 import MapPoints, { type MapPoint } from "./MapPoints";
-import MapView from "./MapView";
+import MapView from "../MapView";
 
 interface PlayerRow {
   tick: number;

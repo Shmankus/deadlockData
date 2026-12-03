@@ -13,7 +13,7 @@ import { Html } from "@react-three/drei";
 import type { ThreeEvent } from "@react-three/fiber";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Color, Object3D, type InstancedMesh } from "three";
-import { gameToThree } from "./mapCoords";
+import { gameToThree } from "../mapCoords";
 
 export interface MapPoint {
   /** Identifies the point across updates (e.g. a player's account id), so a
