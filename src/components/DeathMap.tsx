@@ -3,7 +3,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { query } from "./db";
-import MapPoints, { type MapPoint } from "./MapPoints";
+import MapPoints, { type MapPoint } from "./components/MapPoints";
 import MapView from "./MapView";
 
 interface DeathRow {
