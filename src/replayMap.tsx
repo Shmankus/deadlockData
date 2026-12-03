@@ -16,6 +16,19 @@ interface PlayerRow {
   name: string;
   player_name: string;
 
+  hero_id: number,
+  // extras
+  kills: number;
+  deaths: number;
+  assists: number;
+  hero_damage: number;
+  objective_damage: number;
+  denies: number;
+  souls: number;
+
+  has_rejuvenator: boolean;
+  gold_net_worth: number;
+
 }
 
 interface TrooperRow {
@@ -27,7 +40,7 @@ interface TrooperRow {
   z: number;
   trooper_type: string;
   team_num: number;
-
+  has_rejuvenator: boolean;
 }
 
 interface BossRow {
@@ -41,10 +54,49 @@ interface BossRow {
   max_health: number;
   objective_type: string;
   team_num: number;
+}
 
+
+function mapRangeToHex(
+  value: number,
+  minVal: number,
+  maxVal: number,
+  startHex: string,
+  endHex: string
+): string {
+  const ratio =
+    maxVal === minVal
+      ? 0
+      : (Math.min(Math.max(value, minVal), maxVal) - minVal) / (maxVal - minVal);
+  const hexToRgb = (hex: string): [number, number, number] => {
+    const clean = hex.replace(/^#/, '');
+    const full = clean.length === 3
+      ? clean.split('').map((c) => c + c).join('')
+      : clean;
+    const num = parseInt(full, 16);
+    return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+  };
+  const [r1, g1, b1] = hexToRgb(startHex);
+  const [r2, g2, b2] = hexToRgb(endHex);
+  const toHex = (n: number) => Math.round(n).toString(16).padStart(2, '0');
+  const r = toHex(r1 + ratio * (r2 - r1));
+  const g = toHex(g1 + ratio * (g2 - g1));
+  const b = toHex(b1 + ratio * (b2 - b1));
+  return `#${r}${g}${b}`;
+}
+
+
+
+function formatTime(totalSeconds: number) {
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = Math.floor(totalSeconds % 60);
+
+  return `${minutes}:${seconds.toString().padStart(2, '0')}`;
 }
 
 const TEAM_COLORS: Record<number, string> = { 0: "#d7191c", 1: "#82dcff" };
+
+const TEAM_COLORS_RANGE: Record<number, string[]> = { 0: ["#ffd517", "#d7191c"], 1: ["#995aff", "#82ffc9"] };
 
 // troopers are stored every 64 ticks (TICK_SAMPLING in scripts/addMatch.py)
 const TROOPER_TICK_STEP = 64;
@@ -54,10 +106,17 @@ const TROOPER_TICK_STEP = 64;
 
 export default function ReplayMap() {
   const [matchId, setWantedMatchId] = useState<number>(146574328)
+  const [totalMatchTicks, setTotalMatchTicks] = useState<number>(0)
   const [currTick, setCurrTick] = useState<number>(0);
-  const [replaySpeed, setReplaySpeed] = useState<number>(20); // base speed is 125
+  const [replaySpeed, setReplaySpeed] = useState<number>(20); // real time speed is 125
   const [replayPlaying, setReplayPlaying] = useState<boolean>(true);
-  const [loadingMap,setLoadingMap] = useState<boolean>(false);
+  const [loadingMap, setLoadingMap] = useState<boolean>(false);
+
+
+  const [hiddenKingSouls, setHiddenKingSouls] = useState<number>(0);
+  const [archmotherSouls, setArchmotherSouls] = useState<number>(0);
+
+
 
   useEffect(() => {
     if (!replayPlaying) return;
@@ -74,9 +133,34 @@ export default function ReplayMap() {
   const [error, setError] = useState<string | null>(null);
 
 
-  // player query
+
+  /***************************************************************************
+  MATCH GENERAL INFO
+****************************************************************************/
+  const MATCH_SQL = `
+ select total_ticks from matches where matches.match_id = ?;
+`;
+  useEffect(() => {
+    const controller = new AbortController();
+    query<{ total_ticks: number }>(MATCH_SQL, [matchId], controller.signal)
+      .then(({ rows }) => {
+        setTotalMatchTicks(rows[0]?.total_ticks ?? 0);
+        setError(null);
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err));
+      });
+    return () => controller.abort();
+  }, [matchId]);
+
+
+
+
+  /***************************************************************************
+    PLAYER INFO PER TICK
+  ****************************************************************************/
   const PLAYER_SQL = `
-  SELECT pt.tick, p.account_id, pt.hero_id, hn.name, p.player_name, p.team, pt.x, pt.y, pt.z
+  SELECT pt.tick, p.account_id, pt.hero_id, hn.name, p.player_name, p.team, pt.x, pt.y, pt.z, pt.souls, pt.gold_net_worth, pt.kills, pt.deaths, pt.assists, pt.hero_damage, pt.objective_damage, pt.denies, pt.has_rejuvenator
   FROM player_ticks pt
   JOIN players p
   ON p.match_id = pt.match_id
@@ -99,7 +183,44 @@ export default function ReplayMap() {
     return () => controller.abort();
   }, [matchId]);
 
-  // trooper query
+  // One frame per tick, holding every player recorded at that tick. Not every
+  // tick has all 12 players, so frames have to be split by tick, not by row count.
+  const { frames, frameTicks } = useMemo(() => {
+    const byTick = new Map<number, MapPoint[]>();
+    for (const r of rows) {
+      let frame = byTick.get(r.tick);
+      if (!frame) byTick.set(r.tick, (frame = []));
+      frame.push({
+        id: r.account_id, // keeps a clicked player selected as frames change
+        x: r.x,
+        y: r.y,
+        z: r.z,
+        color: mapRangeToHex(r.hero_id, 1, 44, TEAM_COLORS_RANGE[r.team][0], TEAM_COLORS_RANGE[r.team][1]),
+        radius: 50,
+        type: "player",
+        label: (
+          <>
+            {r.name} Played by {r.player_name}
+            <br />
+            Souls: {r.gold_net_worth}
+            <br />
+            KDA: {r.kills} / {r.deaths} / {r.assists}
+            <br />
+            Hero Damage: {r.hero_damage} Obj Damage: {r.objective_damage}
+            <br />
+            rejuv?: {r.has_rejuvenator == true ? "yes" : "No"}
+
+          </>
+        ),
+      });
+    }
+    // frameTicks[i] is the game tick that frames[i] shows.
+    return { frames: [...byTick.values()], frameTicks: [...byTick.keys()] };
+  }, [rows, matchId]);
+
+  /***************************************************************************
+    TROOPER INFO PER TICK
+  ****************************************************************************/
   const TROOPER_SQL = `
   SELECT tick, entity_id, team_num, lane, trooper_type, x, y, z
   FROM troopers
@@ -119,59 +240,6 @@ export default function ReplayMap() {
       });
     return () => controller.abort();
   }, [matchId]);
-
-  // Boss query
-  const BOSS_SQL = `
-  SELECT tick, entity_id, team_num, lane, objective_type, x, y, z                    
-  FROM objective_events
-  WHERE match_id = ?
-  ORDER BY tick, entity_id;
-`;
-
-  useEffect(() => {
-    const controller = new AbortController();
-    query<BossRow>(BOSS_SQL, [matchId], controller.signal)
-      .then(({ rows }) => {
-        setBossRows(rows);
-        setError(null);
-      })
-      .catch((err) => {
-        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err));
-      });
-    return () => controller.abort();
-  }, [matchId]);
-
-
-
-  // One frame per tick, holding every player recorded at that tick. Not every
-  // tick has all 12 players, so frames have to be split by tick, not by row count.
-  const { frames, frameTicks } = useMemo(() => {
-    const byTick = new Map<number, MapPoint[]>();
-    for (const r of rows) {
-      let frame = byTick.get(r.tick);
-      if (!frame) byTick.set(r.tick, (frame = []));
-      frame.push({
-        id: r.account_id, // keeps a clicked player selected as frames change
-        x: r.x,
-        y: r.y,
-        z: r.z,
-        color: TEAM_COLORS[r.team],
-        radius: 50,
-        type: "player",
-        label: (
-          <>
-            match {matchId}
-            <br />
-            hero {r.name}
-            <br />
-            player {r.player_name}
-          </>
-        ),
-      });
-    }
-    // frameTicks[i] is the game tick that frames[i] shows.
-    return { frames: [...byTick.values()], frameTicks: [...byTick.keys()] };
-  }, [rows, matchId]);
 
   // Troopers by tick. They're only sampled every TROOPER_TICK_STEP ticks (1/s),
   // so each player frame shows the latest trooper sample at or before it.
@@ -200,6 +268,30 @@ export default function ReplayMap() {
     }
     return byTick;
   }, [trooperRows]);
+
+
+  /***************************************************************************
+    BOSS INFO PER TICK
+  ****************************************************************************/
+  const BOSS_SQL = `
+  SELECT tick, entity_id, team_num, lane, health,objective_type, x, y, z                    
+  FROM objective_events
+  WHERE match_id = ?
+  ORDER BY tick, entity_id;
+`;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    query<BossRow>(BOSS_SQL, [matchId], controller.signal)
+      .then(({ rows }) => {
+        setBossRows(rows);
+        setError(null);
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err));
+      });
+    return () => controller.abort();
+  }, [matchId]);
 
   // objective_events only has a row when something changes (all objectives at tick 0,
   // then health changes), so carry each objective's latest state forward to every frame.
@@ -232,48 +324,113 @@ export default function ReplayMap() {
 
 
 
+  // parse data to correct tick
+
+
+
+  const teamSouls = useMemo<[number, number][]>(() => {
+    const latest = new Map<number, { team: number; souls: number }>(); // account_id -> latest
+    const out: [number, number][] = [];
+    let i = 0;
+    for (const tick of frameTicks) {
+      while (i < rows.length && rows[i].tick <= tick) {
+        const r = rows[i++];
+        latest.set(r.account_id, { team: r.team, souls: r.gold_net_worth });
+      }
+      const sums: [number, number] = [0, 0];
+      for (const p of latest.values()) sums[p.team] += p.souls;
+      out.push(sums);
+    }
+    return out;
+  }, [rows, frameTicks]);
+
+
+
+  const teamKills = useMemo<[number, number][]>(() => {
+    const latest = new Map<number, { team: number; kills: number }>(); // account_id -> latest
+    const out: [number, number][] = [];
+    let i = 0;
+    for (const tick of frameTicks) {
+      while (i < rows.length && rows[i].tick <= tick) {
+        const r = rows[i++];
+        latest.set(r.account_id, { team: r.team, kills: r.kills });
+      }
+      const sums: [number, number] = [0, 0];
+      for (const p of latest.values()) sums[p.team] += p.kills;
+      out.push(sums);
+    }
+    return out;
+  }, [rows, frameTicks]);
+
+
+
+  // Loop back to the start when the replay runs off either end. currTick counts
+  // frames (8 game ticks each), so compare it with frames.length, not totalMatchTicks.
+  useEffect(() => {
+    if (currTick >= frames.length || currTick < 0) setCurrTick(0);
+  }, [currTick, frames.length]);
+
   const frameIndex = frames.length ? currTick % frames.length : 0;
   const frame = frames[frameIndex] ?? [];
   const frameTick = frameTicks[frameIndex] ?? 0;
   const troopers = trooperFrames.get(frameTick - (frameTick % TROOPER_TICK_STEP)) ?? [];
   const bosses = bossFrames[frameIndex] ?? [];
-
-
+  const [kills0, kills1] = teamKills[frameIndex] ?? [0, 0];
+  const [souls0, souls1] = teamSouls[frameIndex] ?? [0, 0];
 
 
   return (
-    <section className = "bg-[#0b0d12]">
-      <input
-        id="username"
-        type="text"
-        value={matchId?.toString()}
-        onChange={
-          (e) => {
-            setWantedMatchId(Number.isNaN(parseInt(e.target.value)) ? 0 : parseInt(e.target.value))
-            setCurrTick(0)
-          }
-        }
-        placeholder="Enter text..."
-      />
-      <div className="flex justify-center">
-        <input
-          type="button"
-          value="<<<"
-          onClick={() => { console.log("hi") }}
-        />
-        <input
-          type="button"
-          value={!replayPlaying ? "||" : ">|"}
-          onClick={() => setReplayPlaying((p) => !p)}
-        />
-        <input
-          type="button"
-          value=">>>"
-          onClick={() => { console.log("hi") }}
-        />
+    <section className="bg-[#0b0d12]">
 
+
+      <div className="grid grid-cols-3 gap-4">
+        <div>
+          Hidden King Stats
+          <div>Souls: {souls0}</div>
+          <div>kills: {kills0}</div>
+        </div>
+        <div>
+          <input
+            id="username"
+            type="text"
+            value={matchId?.toString()}
+            onChange={
+              (e) => {
+                setWantedMatchId(Number.isNaN(parseInt(e.target.value)) ? 0 : parseInt(e.target.value))
+                setCurrTick(0)
+              }
+            }
+            placeholder="Enter text..."
+          />
+          <div className="flex justify-center">
+            <input
+              type="button"
+              value="<<<"
+              onClick={() => { setCurrTick(prev => prev - (60 * 8)) }}
+            />
+            <input
+              type="button"
+              value={!replayPlaying ? "||" : ">|"}
+              onClick={() => setReplayPlaying((p) => !p)}
+            />
+            <input
+              type="button"
+              value=">>>"
+              onClick={() => { setCurrTick(prev => prev + (60 * 8)) }}
+            />
+          </div>
+          <div>{formatTime(currTick / 8)} / {formatTime(totalMatchTicks / 64)}</div>
+        </div>
+
+        <div>Archmother Stats
+          <div>Souls: {souls1}</div>
+          <div>kills: {kills1}</div>
+        </div>
       </div>
       {error && <pre>Error: {error}</pre>}
+
+
+
       <MapView>
         <MapPoints points={frame} />
         <MapPoints points={troopers} lift={20} />
