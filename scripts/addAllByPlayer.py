@@ -18,13 +18,24 @@ if len(sys.argv) == 2:
     conn.close()
 
 
+    added, skipped, failed = [], [], []
     for game in tqdm(values, desc="Processing Games", unit="file"):
         try:
-            add_match_to_duckdb(game)
+            # True: added (or re-saved with its replay); False: already there, nothing to do
+            if add_match_to_duckdb(game):
+                added.append(game)
+            else:
+                skipped.append(game)
         except Exception as e:
-            print("Error with match " + str(game) + "| Error Code: " + str(e))
-        finally: 
-            print("Matches added correctly")
+            failed.append(game)
+            print("Error with match " + str(game) + " | Error: " + str(e))
+
+    print(f"\nDone: {len(added)} added or updated, {len(skipped)} already in the database, "
+          f"{len(failed)} failed.")
+    if added:
+        print("Added or updated:", added)
+    if failed:
+        print("Failed (run again to retry):", failed)
 else:
     print("Error: Please provide exactly 1 argument.")
     sys.exit(1)
