@@ -26,8 +26,9 @@ export interface MapPoint {
   z: number;
   /** Any CSS colour. */
   color?: string;
-  /** Shown in a popup when the point is clicked. */
-  label?: ReactNode;
+  /** Shown in a popup when the point is clicked. Pass a function to build it
+   *  only when the point is clicked (cheaper when there are many points). */
+  label?: ReactNode | (() => ReactNode);
 
   type : string;
   radius : number
@@ -74,6 +75,7 @@ export default function MapPoints({
 
   const sel =
     selectedId === null ? undefined : points.find((p, i) => (p.id ?? i) === selectedId);
+  const selLabel = typeof sel?.label === "function" ? sel.label() : sel?.label;
 
   return (
     <>
@@ -100,7 +102,7 @@ export default function MapPoints({
             <sphereGeometry args={[1, 16, 12]} />
             <meshBasicMaterial color="white" transparent opacity={0.5} depthWrite={false} />
           </mesh>
-          {sel.label != null && (
+          {selLabel != null && (
             <Html
               style={{
                 transform: "translate(-50%, calc(-100% - 12px))",
@@ -108,7 +110,7 @@ export default function MapPoints({
                 color: "#eee", background: "rgba(0,0,0,0.8)", pointerEvents: "none",
               }}
             >
-              {sel.label}
+              {selLabel}
             </Html>
           )}
         </group>
