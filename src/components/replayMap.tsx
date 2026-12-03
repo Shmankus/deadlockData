@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { query } from "../utils/db";
 import MapPoints, { type MapPoint } from "./MapPoints";
-import MapView from "../MapView";
+import MapView from "./MapView";
 
 interface PlayerRow {
   tick: number;
@@ -142,23 +142,6 @@ function trooperPoint(t: TrooperRow): MapPoint {
   };
 }
 
-
-function query_single_value(queryString: string) {
-
-
-  const MATCH_SQL = queryString
-
-  query<{ value: any }>(MATCH_SQL)
-    .then(({ rows }) => {
-      return (rows[0]?.value ?? "");
-    })
-    .catch((err) => {
-      console.log("query_single_value error" + err);
-    });
-  return ""
-
-}
-
 // troopers are stored every 64 ticks (TICK_SAMPLING in scripts/addMatch.py)
 const TROOPER_TICK_STEP = 64;
 
@@ -213,11 +196,6 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
   *   MATCH GENERAL INFO (Not tick based)
   * 
   ****************************************************************************/
-
-
-
-
-
 
   const MATCH_SQL = `
  select total_ticks from matches where matches.match_id = ?;

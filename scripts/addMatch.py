@@ -1,6 +1,7 @@
 import bz2
 import shutil
 import sys
+import time
 from compression import zstd
 from pathlib import Path
 
@@ -25,6 +26,10 @@ TICK_SAMPLING = {"player_ticks": 8, "troopers": 64}
 
 # Replay datasets whose name clashes with a metadata table
 BOON_TABLE_NAMES = {"objectives": "objective_events", "mid_boss": "mid_boss_events"}
+# Valve deletes replays after about a month. A match saved without a replay is
+# checked for one again on later runs while it's younger than this.
+REPLAY_RECHECK_DAYS = 40
+
 STREET_BRAWL_DATASETS = {"street_brawl_ticks", "street_brawl_rounds"}
 STREET_BRAWL_GAME_MODE = 4
 
@@ -443,31 +448,48 @@ def add_match_to_duckdb(match_id: int, db_path: str = DB_PATH) -> bool:
     """)
     # Matches ingested before the metadata-only fallback all had replays
     con.execute("ALTER TABLE matches ADD COLUMN IF NOT EXISTS has_replay BOOLEAN DEFAULT true")
+    # Normally added by the first match's metadata; needed up front for the
+    # replay re-check below (seconds since 1970, as the API gives it)
+    con.execute("ALTER TABLE matches ADD COLUMN IF NOT EXISTS start_time BIGINT")
     con.execute("""
         CREATE TABLE IF NOT EXISTS custom_stat_names (id INTEGER PRIMARY KEY, name VARCHAR)
     """)
 
-    exists = con.execute(
-        "SELECT 1 FROM matches WHERE match_id = ?", [match_id]
+    existing = con.execute(
+        "SELECT has_replay, start_time FROM matches WHERE match_id = ?", [match_id]
     ).fetchone()
-    if exists:
-        print(f"Match {match_id} is ALREADY in {db_path}.")
-        con.close()
-        return False
-
-    print(f"Match {match_id} not found. Fetching and parsing...")
+    # A match saved earlier without a replay gets another try while Valve might
+    # still have the replay; if there is one now, the match is re-saved with it.
+    retry_replay = False
+    if existing:
+        has_replay, start_time = existing
+        too_old = start_time is not None and time.time() - start_time > REPLAY_RECHECK_DAYS * 86400
+        if has_replay or too_old:
+            print(f"Match {match_id} is ALREADY in {db_path}.")
+            con.close()
+            return False
+        retry_replay = True
+        print(f"Match {match_id} is in {db_path} without a replay. Checking for one...")
+    else:
+        print(f"Match {match_id} not found. Fetching and parsing...")
 
     dem_path = None
     in_transaction = False
     try:
         _refresh_name_tables(con)
 
-        # 1. Metadata API (cheap, so fail fast before the big download)
+        # 1. Replay info (cheap). A match already saved without a replay only
+        # needs work if there's a replay now.
+        cluster_id, replay_salt = get_salts(match_id)
+        if retry_replay and replay_salt is None:
+            print(f"Match {match_id}: still no replay.")
+            return False
+
+        # 2. Metadata API (cheap, so fail fast before the big download)
         match_row, api_players, tables = metadata_tables(get_metadata(match_id), match_id)
 
-        # 2. Replay, if Valve still has it. Valve deletes replays after about a
+        # 3. Replay, if Valve still has it. Valve deletes replays after about a
         # month, sometimes while the API still hands out the salt (download -> 404).
-        cluster_id, replay_salt = get_salts(match_id)
         if replay_salt is not None:
             try:
                 dem_path = download_and_extract_dem(match_id, cluster_id, replay_salt)
@@ -475,12 +497,15 @@ def add_match_to_duckdb(match_id: int, db_path: str = DB_PATH) -> bool:
                 if e.response is None or e.response.status_code != 404:
                     raise
                 print(f"Match {match_id}: replay has been deleted by Valve.")
+        if retry_replay and dem_path is None:
+            print(f"Match {match_id}: still no replay.")
+            return False
 
         match_row.update(cluster_id=cluster_id, replay_salt=replay_salt,
                          has_replay=dem_path is not None)
 
         if dem_path is None:
-            # 3a. No replay: save the metadata on its own. Names come from Steam
+            # 4a. No replay: save the metadata on its own. Names come from Steam
             # (current names, not the ones used in the match), and team_num is
             # derived from the API team so queries using either numbering still work.
             if api_players is None:
@@ -495,7 +520,7 @@ def add_match_to_duckdb(match_id: int, db_path: str = DB_PATH) -> bool:
                 team_num=pl.col("team") + 2,
             )
         else:
-            # 3b. Replay
+            # 4b. Replay
             demo_fields, demo_players, demo_tables = replay_tables(dem_path, match_id)
             dem_path.unlink()
             dem_path = None
@@ -517,9 +542,22 @@ def add_match_to_duckdb(match_id: int, db_path: str = DB_PATH) -> bool:
                 ).with_columns(match_id=pl.lit(match_id))
         stat_names_df = tables.pop("custom_stat_names", None)
 
-        # 4. Insert inside a transaction so partial failures don't corrupt state
+        # 5. Insert inside a transaction so partial failures don't corrupt state
         con.execute("BEGIN TRANSACTION")
         in_transaction = True
+
+        if retry_replay:
+            # Replace the metadata-only copy: remove this match from every table
+            # with a match_id column, then write it again below with the replay.
+            # (A rollback puts the old copy back if anything fails.)
+            match_tables = con.execute("""
+                SELECT c.table_name FROM information_schema.columns c
+                JOIN information_schema.tables t USING (table_schema, table_name)
+                WHERE c.column_name = 'match_id' AND t.table_type = 'BASE TABLE'
+                  AND c.table_schema = 'main'
+            """).fetchall()
+            for (table,) in match_tables:
+                con.execute(f'DELETE FROM "{table}" WHERE match_id = ?', [match_id])
 
         _write_table(con, "players", players)
         for name, df in tables.items():
@@ -534,7 +572,7 @@ def add_match_to_duckdb(match_id: int, db_path: str = DB_PATH) -> bool:
 
         con.execute("COMMIT")
 
-        print(f"Match {match_id} ADDED to {db_path}.")
+        print(f"Match {match_id} {'REPLAY ADDED' if retry_replay else 'ADDED'} to {db_path}.")
         return True
 
     except Exception:
