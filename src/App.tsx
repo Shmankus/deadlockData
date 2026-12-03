@@ -156,9 +156,13 @@ export default function MatchesCountTest() {
   if (error) return <pre>Error: {error}</pre>;
 
   return (
-    <>
+    <div className="justify-center">
       <h1>{greeting}</h1>
-      <input
+
+
+
+
+      <input className= ''
         id="username"
         type="text"
         value={wanted_id?.toString()}
@@ -167,7 +171,7 @@ export default function MatchesCountTest() {
       />
       {/* Play/Pause*/}
 
-      <IndexLineChart allHeroStats={allHeroStats} />
+      {/* <IndexLineChart allHeroStats={allHeroStats} /> */}
 
       {/* <h1>Deadlock Stats</h1>
       {/* <DeathMap accountId={wanted_id} /> */}
@@ -186,11 +190,11 @@ export default function MatchesCountTest() {
           onClick={() => { setMapType("replay") }}
         />
       </div>
-      {mapType == "replay" && (<ReplayMap />)}
+      {mapType == "replay" && (<ReplayMap accountId={wanted_id}/>)}
       {mapType == "deaths" && (<DeathMap accountId={wanted_id} />)}
 
       <h1></h1> 
 
-    </>
+    </div>
   );
 }

@@ -85,8 +85,6 @@ function mapRangeToHex(
   return `#${r}${g}${b}`;
 }
 
-
-
 function formatTime(totalSeconds: number) {
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = Math.floor(totalSeconds % 60);
@@ -95,7 +93,6 @@ function formatTime(totalSeconds: number) {
 }
 
 const TEAM_COLORS: Record<number, string> = { 0: "#d7191c", 1: "#82dcff" };
-
 const TEAM_COLORS_RANGE: Record<number, string[]> = { 0: ["#ffd517", "#d7191c"], 1: ["#995aff", "#82ffc9"] };
 
 // Creates each player point
@@ -125,9 +122,7 @@ function playerPoint(r: PlayerRow): MapPoint {
   };
 }
 
-
 function trooperPoint(t: TrooperRow): MapPoint {
-
   return {
     id: t.entity_id,
     x: t.x,
@@ -146,6 +141,24 @@ function trooperPoint(t: TrooperRow): MapPoint {
     ),
   };
 }
+
+
+function query_single_value(queryString: string) {
+
+
+  const MATCH_SQL = queryString
+
+  query<{ value: any }>(MATCH_SQL)
+    .then(({ rows }) => {
+      return (rows[0]?.value ?? "");
+    })
+    .catch((err) => {
+      console.log("query_single_value error" + err);
+    });
+  return ""
+
+}
+
 // troopers are stored every 64 ticks (TICK_SAMPLING in scripts/addMatch.py)
 const TROOPER_TICK_STEP = 64;
 
@@ -156,8 +169,8 @@ const PLAYER_TICK_STEP = 8;
 // Loads about 1 minute of gameplay per sql chunk pulled
 const CHUNK_TICKS = 64 * 60;
 
-export default function ReplayMap() {
-  const [matchId, setWantedMatchId] = useState<number>(146574328)
+export default function ReplayMap({ accountId }: { accountId: number }) {
+  const [matchId, setWantedMatchId] = useState<number>(0) // test 146574328
   const [totalMatchTicks, setTotalMatchTicks] = useState<number>(0)
   const [currFrame, setcurrFrame] = useState<number>(0);
   const [replaySpeed, setReplaySpeed] = useState<number>(20); // real time speed is 125
@@ -173,9 +186,6 @@ export default function ReplayMap() {
   const [trooperRows, setTrooperRows] = useState<TrooperRow[]>([]);
   const [bossRows, setBossRows] = useState<BossRow[]>([]);
   const [error, setError] = useState<string | null>(null);
-
-
-  
   const [loadedPlayers, setLoadedPlayers] = useState({ matchId, until: 0 });
 
   /*******
@@ -203,6 +213,12 @@ export default function ReplayMap() {
   *   MATCH GENERAL INFO (Not tick based)
   * 
   ****************************************************************************/
+
+
+
+
+
+
   const MATCH_SQL = `
  select total_ticks from matches where matches.match_id = ?;
 `;
@@ -218,6 +234,32 @@ export default function ReplayMap() {
       });
     return () => controller.abort();
   }, [matchId]);
+
+  // highest kill game match_id
+
+  const[highestKillGame, setHighestKillGame] = useState<number>(0);
+
+  const HIGHEST_KILL_GAME_SQL = `
+ SELECT ps.match_id
+           FROM player_stats ps JOIN matches m ON ps.match_id = m.match_id 
+           WHERE m.has_replay = true AND ps.account_id = ? ORDER BY ps.kills DESC
+           LIMIT 1;
+`;
+  useEffect(() => {
+    const controller = new AbortController();
+    query<{ match_id: number }>(HIGHEST_KILL_GAME_SQL, [accountId], controller.signal)
+      .then(({ rows }) => {
+        
+        setHighestKillGame(rows[0]?.match_id ?? 0);
+        setWantedMatchId(rows[0]?.match_id ?? 0);
+        setError(null);
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err));
+      });
+    return () => controller.abort();
+  }, [accountId]);
+
 
   /***************************************************************************
    * 
@@ -421,6 +463,25 @@ export default function ReplayMap() {
     }
     return points;
   }, [bossRows, frameTick]);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
   return (
     <section className="bg-[#0b0d12]">
       <div className="grid grid-cols-3 gap-4">
