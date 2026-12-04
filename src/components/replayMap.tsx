@@ -1,10 +1,12 @@
 // A player's deaths or kills on the 3D map, coloured by the dead player's team
 // (red = Hidden King, blue = Archmother). Click a point for who killed whom.
 
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { query } from "../utils/db";
 import MapPoints, { type MapPoint } from "./MapPoints";
 import MapView from "./MapView";
+import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { CustomHeroTick } from "../utils/gloatTicks";
 
 interface PlayerRow {
   tick: number;
@@ -55,7 +57,6 @@ interface BossRow {
   objective_type: string;
   team_num: number;
 }
-
 
 function mapRangeToHex(
   value: number,
@@ -142,6 +143,7 @@ function trooperPoint(t: TrooperRow): MapPoint {
   };
 }
 
+
 // troopers are stored every 64 ticks (TICK_SAMPLING in scripts/addMatch.py)
 const TROOPER_TICK_STEP = 64;
 
@@ -152,6 +154,46 @@ const PLAYER_TICK_STEP = 8;
 // Loads about 1 minute of gameplay per sql chunk pulled
 const CHUNK_TICKS = 64 * 60;
 
+// True when both lists show the same players with the same kills and deaths,
+// i.e. the chart would draw exactly the same bars.
+function sameKillsDeaths(a: { allHeroStats: PlayerRow[] }, b: { allHeroStats: PlayerRow[] }) {
+  const x = a.allHeroStats, y = b.allHeroStats;
+  return x.length === y.length && x.every((p, i) =>
+    p.account_id === y[i].account_id && p.kills === y[i].kills && p.deaths === y[i].deaths);
+}
+
+// Kills and deaths per player at the current frame, one bar pair per hero.
+// Declared outside ReplayMap so it isn't a new component (and remounted) every frame.
+// memo + sameKillsDeaths: ReplayMap re-renders every frame, but the chart only
+// re-renders when someone's kills or deaths change, not 8 times a second.
+const KDBarChart = memo(function KDBarChart({ allHeroStats }: { allHeroStats: PlayerRow[] }) {
+  return (
+    <div style={{ width: "100%", height: "400px" }}>
+      <ResponsiveContainer width="100%" height="100%">
+        <BarChart
+          data={allHeroStats}
+          margin={{
+            top: 5,
+            right: 16,
+            left: 0,
+            bottom: 20, // Increased slightly so 24px icons aren't clipped
+          }}
+        >
+          <CartesianGrid strokeDasharray="3 3" />
+          <XAxis dataKey="name" tick={<CustomHeroTick />} interval={0} height={45} />
+
+          <YAxis width={50} allowDecimals={false} />
+          <Tooltip />
+          <Legend />
+          {/* animation off: a kill shouldn't make every bar regrow */}
+          <Bar dataKey="kills" name="Kills" fill="#00b4e1" radius={[10, 10, 0, 0]} isAnimationActive={false} />
+          <Bar dataKey="deaths" name="Deaths" fill="#d04500" radius={[10, 10, 0, 0]} isAnimationActive={false} />
+        </BarChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}, sameKillsDeaths);
+
 export default function ReplayMap({ accountId }: { accountId: number }) {
   const [matchId, setWantedMatchId] = useState<number>(0) // test 146574328
   const [totalMatchTicks, setTotalMatchTicks] = useState<number>(0)
@@ -161,7 +203,7 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
 
   useEffect(() => {
     if (!replayPlaying) return;
-    const id = setInterval(() => setcurrFrame((t) => t + 1), 125/replaySpeed);
+    const id = setInterval(() => setcurrFrame((t) => t + 1), 125 / replaySpeed);
     return () => clearInterval(id);
   }, [replayPlaying, replaySpeed]);
 
@@ -215,7 +257,6 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
 
   // highest kill game match_id
 
-  const[highestKillGame, setHighestKillGame] = useState<number>(0);
 
   const HIGHEST_KILL_GAME_SQL = `
  SELECT ps.match_id
@@ -227,8 +268,6 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
     const controller = new AbortController();
     query<{ match_id: number }>(HIGHEST_KILL_GAME_SQL, [accountId], controller.signal)
       .then(({ rows }) => {
-        
-        setHighestKillGame(rows[0]?.match_id ?? 0);
         setWantedMatchId(rows[0]?.match_id ?? 0);
         setError(null);
       })
@@ -445,69 +484,100 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
 
 
 
+  /**
+   * 
+   * 
+   * 
+   * CURRENT KILLS AND DEATHS PER CHARACTER IN GAME
+   * 
+   * 
+   */
+
+
+  // Each player's latest row at or before this frame. Players are missing from
+  // some ticks, so this looks back until it has all 12; otherwise their bars
+  // would drop out and come back during playback.
+  const heroStats = useMemo(() => {
+    const latest = new Map<number, PlayerRow>(); // account_id -> latest row
+    for (let t = frameTick; t >= 0 && latest.size < 12; t -= PLAYER_TICK_STEP) {
+      const range = playerRanges.get(t);
+      if (!range) continue;
+      for (let i = range[0]; i < range[1]; i++) {
+        if (!latest.has(rows[i].account_id)) latest.set(rows[i].account_id, rows[i]);
+      }
+    }
+    // Hidden King first, then Archmother
+    return [...latest.values()].sort((a, b) => a.team - b.team || a.hero_id - b.hero_id);
+  }, [rows, playerRanges, frameTick]);
 
   return (
-    <section className="bg-[#0b0d12]">
-      <div className="grid grid-cols-3 gap-4">
-        <div>
-          Hidden King Stats
-          <div>Souls: {souls0}</div>
-          <div>kills: {kills0}</div>
-        </div>
-        <div>
-          <input
-            id="username"
-            type="text"
-            value={matchId?.toString()}
-            onChange={
-              (e) => {
-                setWantedMatchId(Number.isNaN(parseInt(e.target.value)) ? 0 : parseInt(e.target.value))
-                setcurrFrame(0)
+    <>
+      <section className="bg-[#0b0d12]">
+        <div className="grid grid-cols-3 gap-4">
+          <div>
+            Hidden King Stats
+            <div>Souls: {souls0}</div>
+            <div>kills: {kills0}</div>
+          </div>
+          <div>
+            <input
+              id="username"
+              type="text"
+              value={matchId?.toString()}
+              onChange={
+                (e) => {
+                  setWantedMatchId(Number.isNaN(parseInt(e.target.value)) ? 0 : parseInt(e.target.value))
+                  setcurrFrame(0)
+                }
               }
-            }
-            placeholder="Enter text..."
-          />
-          <div className="flex justify-center">
-            <input
-              type="button"
-              value="<<<"
-              onClick={() => { setReplaySpeed(prev => Math.max(.5, prev - .5)) }}
+              placeholder="Enter text..."
             />
+            <div className="flex justify-center">
+              <input
+                type="button"
+                value="<<<"
+                onClick={() => { setReplaySpeed(prev => Math.max(.5, prev - .5)) }}
+              />
+              <input
+                type="button"
+                value={!replayPlaying ? "||" : (replaySpeed) + "x"}
+                onClick={() => setReplayPlaying((p) => !p)}
+              />
+              <input
+                type="button"
+                value=">>>"
+                onClick={() => { setReplaySpeed(prev => Math.min(50, prev + .5)) }}
+              />
+            </div>
+            <div>{formatTime(frameTick / 64)} / {formatTime(totalMatchTicks / 64)}</div>
             <input
-              type="button"
-              value={!replayPlaying ? "||" : (replaySpeed) + "x"}
-              onClick={() => setReplayPlaying((p) => !p)}
-            />
-            <input
-              type="button"
-              value=">>>"
-              onClick={() => { setReplaySpeed(prev => Math.min(50, prev + .5)) }}
+              id="volume-slider"
+              type="range"
+              min={0}
+              max={totalFrames}
+              step={1}
+              value={currFrame}
+              onChange={(e) => setcurrFrame(Number(e.target.value))}
+              className="w-full cursor-pointer accent-blue-600"
             />
           </div>
-          <div>{formatTime(frameTick / 64)} / {formatTime(totalMatchTicks / 64)}</div>
-                <input
-        id="volume-slider"
-        type="range"
-        min={0}
-        max={totalFrames}
-        step={1}
-        value={currFrame}
-        onChange={(e) => setcurrFrame(Number(e.target.value))}
-        className="w-full cursor-pointer accent-blue-600"
-      />
-        </div>
 
-        <div>Archmother Stats
-          <div>Souls: {souls1}</div>
-          <div>kills: {kills1}</div>
+          <div>Archmother Stats
+            <div>Souls: {souls1}</div>
+            <div>kills: {kills1}</div>
+          </div>
         </div>
-      </div>
-      {error && <pre>Error: {error}</pre>}
-      <MapView>
-        <MapPoints points={players} />
-        <MapPoints points={troopers} lift={20} />
-        <MapPoints points={bosses} lift={20} />
-      </MapView>
-    </section>
+        {error && <pre>Error: {error}</pre>}
+        <MapView>
+          <MapPoints points={players} />
+          <MapPoints points={troopers} lift={20} />
+          <MapPoints points={bosses} lift={20} />
+        </MapView>
+      </section>
+      <section className="bg-[#0b0d12]">
+        <KDBarChart allHeroStats={heroStats} />
+      </section>
+
+    </>
   );
 }
