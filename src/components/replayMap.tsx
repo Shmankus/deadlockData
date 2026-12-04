@@ -5,59 +5,9 @@ import { memo, useEffect, useMemo, useState } from "react";
 import { query } from "../utils/db";
 import MapPoints, { type MapPoint } from "./MapPoints";
 import MapView from "./MapView";
-import { Bar, BarChart, CartesianGrid, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { CustomHeroTick } from "../utils/gloatTicks";
 
-interface PlayerRow {
-  tick: number;
-  account_id: number;
-  x: number;
-  y: number;
-  z: number;
-  team: number;
-  name: string;
-  player_name: string;
-
-  hero_id: number,
-  // extras
-  kills: number;
-  deaths: number;
-  assists: number;
-  hero_damage: number;
-  objective_damage: number;
-  denies: number;
-  souls: number;
-
-  has_rejuvenator: boolean;
-  gold_net_worth: number;
-
-}
-
-interface TrooperRow {
-  tick: number;
-  entity_id: number;
-  lane: number;
-  x: number;
-  y: number;
-  z: number;
-  trooper_type: string;
-  team_num: number;
-  has_rejuvenator: boolean;
-}
-
-interface BossRow {
-  tick: number;
-  entity_id: number;
-  lane: number;
-  x: number;
-  y: number;
-  z: number;
-  health: number;
-  max_health: number;
-  objective_type: string;
-  team_num: number;
-}
-
+import type { PlayerRow, TrooperRow, BossRow } from "../types/rowTypes";
+import { KDBarChart } from "./kdBarChart";
 function mapRangeToHex(
   value: number,
   minVal: number,
@@ -154,45 +104,7 @@ const PLAYER_TICK_STEP = 8;
 // Loads about 1 minute of gameplay per sql chunk pulled
 const CHUNK_TICKS = 64 * 60;
 
-// True when both lists show the same players with the same kills and deaths,
-// i.e. the chart would draw exactly the same bars.
-function sameKillsDeaths(a: { allHeroStats: PlayerRow[] }, b: { allHeroStats: PlayerRow[] }) {
-  const x = a.allHeroStats, y = b.allHeroStats;
-  return x.length === y.length && x.every((p, i) =>
-    p.account_id === y[i].account_id && p.kills === y[i].kills && p.deaths === y[i].deaths);
-}
 
-// Kills and deaths per player at the current frame, one bar pair per hero.
-// Declared outside ReplayMap so it isn't a new component (and remounted) every frame.
-// memo + sameKillsDeaths: ReplayMap re-renders every frame, but the chart only
-// re-renders when someone's kills or deaths change, not 8 times a second.
-const KDBarChart = memo(function KDBarChart({ allHeroStats }: { allHeroStats: PlayerRow[] }) {
-  return (
-    <div style={{ width: "100%", height: "400px" }}>
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart
-          data={allHeroStats}
-          margin={{
-            top: 5,
-            right: 16,
-            left: 0,
-            bottom: 20, // Increased slightly so 24px icons aren't clipped
-          }}
-        >
-          <CartesianGrid strokeDasharray="3 3" />
-          <XAxis dataKey="name" tick={<CustomHeroTick />} interval={0} height={45} />
-
-          <YAxis width={50} allowDecimals={false} />
-          <Tooltip />
-          <Legend />
-          {/* animation off: a kill shouldn't make every bar regrow */}
-          <Bar dataKey="kills" name="Kills" fill="#00b4e1" radius={[10, 10, 0, 0]} isAnimationActive={false} />
-          <Bar dataKey="deaths" name="Deaths" fill="#d04500" radius={[10, 10, 0, 0]} isAnimationActive={false} />
-        </BarChart>
-      </ResponsiveContainer>
-    </div>
-  );
-}, sameKillsDeaths);
 
 export default function ReplayMap({ accountId }: { accountId: number }) {
   const [matchId, setWantedMatchId] = useState<number>(0) // test 146574328
@@ -486,10 +398,7 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
 
   /**
    * 
-   * 
-   * 
    * CURRENT KILLS AND DEATHS PER CHARACTER IN GAME
-   * 
    * 
    */
 
