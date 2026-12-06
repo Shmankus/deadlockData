@@ -1,61 +1,14 @@
 // A player's deaths or kills on the 3D map, coloured by the dead player's team
 // (red = Hidden King, blue = Archmother). Click a point for who killed whom.
 
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { query } from "../utils/db";
 import MapPoints, { type MapPoint } from "./MapPoints";
 import MapView from "./MapView";
 
-interface PlayerRow {
-  tick: number;
-  account_id: number;
-  x: number;
-  y: number;
-  z: number;
-  team: number;
-  name: string;
-  player_name: string;
-
-  hero_id: number,
-  // extras
-  kills: number;
-  deaths: number;
-  assists: number;
-  hero_damage: number;
-  objective_damage: number;
-  denies: number;
-  souls: number;
-
-  has_rejuvenator: boolean;
-  gold_net_worth: number;
-
-}
-
-interface TrooperRow {
-  tick: number;
-  entity_id: number;
-  lane: number;
-  x: number;
-  y: number;
-  z: number;
-  trooper_type: string;
-  team_num: number;
-  has_rejuvenator: boolean;
-}
-
-interface BossRow {
-  tick: number;
-  entity_id: number;
-  lane: number;
-  x: number;
-  y: number;
-  z: number;
-  health: number;
-  max_health: number;
-  objective_type: string;
-  team_num: number;
-}
-
+import type { PlayerRow, TrooperRow, BossRow } from "../types/rowTypes";
+import { KDBarChart } from "./kdBarChart";
+import SoulsLineChart from "./soulsLineChart";
 
 function mapRangeToHex(
   value: number,
@@ -142,6 +95,7 @@ function trooperPoint(t: TrooperRow): MapPoint {
   };
 }
 
+
 // troopers are stored every 64 ticks (TICK_SAMPLING in scripts/addMatch.py)
 const TROOPER_TICK_STEP = 64;
 
@@ -149,8 +103,16 @@ const TROOPER_TICK_STEP = 64;
 // so one replay frame = 8 ticks and currFrame counts frames.
 const PLAYER_TICK_STEP = 8;
 
+// Game seconds between points on the souls line chart.
+const SOULS_CHART_INTERVAL_SECONDS = 5;
+
+// Real-time milliseconds between souls line chart updates during playback.
+const SOULS_CHART_REFRESH_MS = 5000;
+
 // Loads about 1 minute of gameplay per sql chunk pulled
 const CHUNK_TICKS = 64 * 60;
+
+
 
 export default function ReplayMap({ accountId }: { accountId: number }) {
   const [matchId, setWantedMatchId] = useState<number>(0) // test 146574328
@@ -161,7 +123,7 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
 
   useEffect(() => {
     if (!replayPlaying) return;
-    const id = setInterval(() => setcurrFrame((t) => t + 1), 125/replaySpeed);
+    const id = setInterval(() => setcurrFrame((t) => t + 1), 125 / replaySpeed);
     return () => clearInterval(id);
   }, [replayPlaying, replaySpeed]);
 
@@ -189,6 +151,21 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
 
   const frameTick = Math.max(0, currFrame) * PLAYER_TICK_STEP; // based on player tick step since its 8 ticks per second
 
+  // The souls chart shows the match up to soulsChartTick, which catches up to the
+  // replay clock every SOULS_CHART_REFRESH_MS of real time instead of every frame.
+  const [soulsChartTick, setSoulsChartTick] = useState(0);
+  const frameTickRef = useRef(frameTick);
+  useEffect(() => {
+    frameTickRef.current = frameTick;
+    // Jumping back (scrubbing, looping, a new match) updates the chart right away,
+    // so it never shows souls from past the replay clock.
+    if (frameTick < soulsChartTick) setSoulsChartTick(frameTick);
+  }, [frameTick, soulsChartTick]);
+  useEffect(() => {
+    const id = setInterval(() => setSoulsChartTick(frameTickRef.current), SOULS_CHART_REFRESH_MS);
+    return () => clearInterval(id);
+  }, []);
+
 
 
   /***************************************************************************
@@ -213,9 +190,43 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
     return () => controller.abort();
   }, [matchId]);
 
+  // Chart Y axis tops for the whole match, so the charts are fixed from the start
+  // instead of growing as playback goes on. Asked of the database because player
+  // rows load a minute at a time.
+  // max_souls: highest souls either team reaches. Sums each player's highest net
+  //   worth per team, which can only be at or slightly above the real team peak.
+  // max_kd: highest kills or deaths any one player ends up with.
+  const [maxTeamSouls, setMaxTeamSouls] = useState(0);
+  const [maxKillsDeaths, setMaxKillsDeaths] = useState(0);
+  const MATCH_MAXES_SQL = `
+    SELECT
+      (SELECT MAX(team_souls) FROM (
+        SELECT p.team, SUM(pm.max_nw) AS team_souls
+        FROM (
+          SELECT steam_id, MAX(gold_net_worth) AS max_nw
+          FROM player_ticks WHERE match_id = $1 GROUP BY steam_id
+        ) pm
+        JOIN players p ON p.match_id = $1 AND p.account_id = pm.steam_id - 76561197960265728
+        GROUP BY p.team
+      )) AS max_souls,
+      (SELECT GREATEST(MAX(kills), MAX(deaths)) FROM player_ticks WHERE match_id = $1) AS max_kd;
+  `;
+  useEffect(() => {
+    const controller = new AbortController();
+    query<{ max_souls: number | null; max_kd: number | null }>(MATCH_MAXES_SQL, [matchId], controller.signal)
+      .then(({ rows }) => {
+        setMaxTeamSouls(Number(rows[0]?.max_souls ?? 0));
+        setMaxKillsDeaths(Number(rows[0]?.max_kd ?? 0));
+        setError(null);
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err));
+      });
+    return () => controller.abort();
+  }, [matchId]);
+
   // highest kill game match_id
 
-  const[highestKillGame, setHighestKillGame] = useState<number>(0);
 
   const HIGHEST_KILL_GAME_SQL = `
  SELECT ps.match_id
@@ -227,8 +238,6 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
     const controller = new AbortController();
     query<{ match_id: number }>(HIGHEST_KILL_GAME_SQL, [accountId], controller.signal)
       .then(({ rows }) => {
-        
-        setHighestKillGame(rows[0]?.match_id ?? 0);
         setWantedMatchId(rows[0]?.match_id ?? 0);
         setError(null);
       })
@@ -264,9 +273,35 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
         kills[r.team] += r.kills;
       }
       out.push({ souls, kills });
+
+     
     }
+    
     return out;
   }, [rows]);
+
+  // Souls per team for the line chart. Memoized so the chart only re-renders when
+  // teamTotals changes, not on every playback frame.
+  // One point every SOULS_CHART_INTERVAL_SECONDS: teamTotals has one entry per
+  // frame (8 ticks), so keep every (64 * seconds / 8)th entry.
+  const soulsChartData = useMemo(() => {
+    const framesPerPoint = (64 * SOULS_CHART_INTERVAL_SECONDS) / PLAYER_TICK_STEP;
+    const out: { timeStamp: number; hiddenKing: number; archMother: number }[] = [];
+    for (let i = 0; i < teamTotals.length; i += framesPerPoint) {
+      out.push({
+        timeStamp: i * PLAYER_TICK_STEP,
+        hiddenKing: teamTotals[i].souls[0],
+        archMother: teamTotals[i].souls[1],
+      });
+    }
+    return out;
+  }, [teamTotals]);
+
+  // The points up to soulsChartTick (soulsChartData is in tick order).
+  const visibleSoulsChartData = useMemo(() => {
+    const ticksPerPoint = 64 * SOULS_CHART_INTERVAL_SECONDS;
+    return soulsChartData.slice(0, Math.floor(soulsChartTick / ticksPerPoint) + 1);
+  }, [soulsChartData, soulsChartTick]);
 
   // Past the loaded rows, keep showing the last known totals.
   const totals = teamTotals[Math.min(frameTick / PLAYER_TICK_STEP, teamTotals.length - 1)];
@@ -279,7 +314,11 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
   ****************************************************************************/
 
   // Load player rows chunk by chunk: the first chunk when the match changes, then
-  // the next one whenever playback is within a minute of the end of what's loaded.
+  // the next one whenever playback is within half a minute of the end of what's
+  // loaded. Scrubbing past the loaded part fetches everything up to a minute past
+  // the replay clock in one request, instead of one minute at a time. Rows stay
+  // contiguous from tick 0 because team totals and the K/D chart carry each
+  // player's latest values forward.
   const freshMatchPlayers = loadedPlayers.matchId !== matchId;
   const allLoadedPlayers = totalMatchTicks > 0 && loadedPlayers.until > totalMatchTicks;
   const needMorePlayers =
@@ -299,7 +338,7 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
   useEffect(() => {
     if (!needMorePlayers) return;
     const from = freshMatchPlayers ? 0 : loadedPlayers.until;
-    const to = from + CHUNK_TICKS;
+    const to = Math.max(from, frameTickRef.current) + CHUNK_TICKS;
     const controller = new AbortController();
     query<PlayerRow>(PLAYER_SQL, [matchId, from, to], controller.signal)
       .then(({ rows: chunk }) => {
@@ -360,7 +399,8 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
   useEffect(() => {
     if (!needMoreTroopers) return;
     const from = freshMatchTroopers ? 0 : loadedTroopers.until;
-    const to = from + CHUNK_TICKS;
+    // Same as players: scrubbing ahead loads up to a minute past the clock in one go.
+    const to = Math.max(from, frameTickRef.current) + CHUNK_TICKS;
     const controller = new AbortController();
     query<TrooperRow>(TROOPER_SQL, [matchId, from, to], controller.signal)
       .then(({ rows: chunk }) => {
@@ -445,69 +485,98 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
 
 
 
+  /**
+   * 
+   * CURRENT KILLS AND DEATHS PER CHARACTER IN GAME
+   * 
+   */
+
+
+  // Each player's latest row at or before this frame. Players are missing from
+  // some ticks, so this looks back until it has all 12; otherwise their bars
+  // would drop out and come back during playback.
+  const heroStats = useMemo(() => {
+    const latest = new Map<number, PlayerRow>(); // account_id -> latest row
+    for (let t = frameTick; t >= 0 && latest.size < 12; t -= PLAYER_TICK_STEP) {
+      const range = playerRanges.get(t);
+      if (!range) continue;
+      for (let i = range[0]; i < range[1]; i++) {
+        if (!latest.has(rows[i].account_id)) latest.set(rows[i].account_id, rows[i]);
+      }
+    }
+    // Hidden King first, then Archmother
+    return [...latest.values()].sort((a, b) => a.team - b.team || a.hero_id - b.hero_id);
+  }, [rows, playerRanges, frameTick]);
 
   return (
-    <section className="bg-[#0b0d12]">
-      <div className="grid grid-cols-3 gap-4">
-        <div>
-          Hidden King Stats
-          <div>Souls: {souls0}</div>
-          <div>kills: {kills0}</div>
-        </div>
-        <div>
-          <input
-            id="username"
-            type="text"
-            value={matchId?.toString()}
-            onChange={
-              (e) => {
-                setWantedMatchId(Number.isNaN(parseInt(e.target.value)) ? 0 : parseInt(e.target.value))
-                setcurrFrame(0)
+    <>
+      <section className="bg-[#0b0d12]">
+        <div className="grid grid-cols-3 gap-4">
+          <div>
+            Hidden King Stats
+            <div>Souls: {souls0}</div>
+            <div>kills: {kills0}</div>
+          </div>
+          <div>
+            <input
+              id="username"
+              type="text"
+              value={matchId?.toString()}
+              onChange={
+                (e) => {
+                  setWantedMatchId(Number.isNaN(parseInt(e.target.value)) ? 0 : parseInt(e.target.value))
+                  setcurrFrame(0)
+                }
               }
-            }
-            placeholder="Enter text..."
-          />
-          <div className="flex justify-center">
-            <input
-              type="button"
-              value="<<<"
-              onClick={() => { setReplaySpeed(prev => Math.max(.5, prev - .5)) }}
+              placeholder="Enter text..."
             />
+            <div className="flex justify-center">
+              <input
+                type="button"
+                value="<<<"
+                onClick={() => { setReplaySpeed(prev => Math.max(.5, prev - .5)) }}
+              />
+              <input
+                type="button"
+                value={!replayPlaying ? "||" : (replaySpeed) + "x"}
+                onClick={() => setReplayPlaying((p) => !p)}
+              />
+              <input
+                type="button"
+                value=">>>"
+                onClick={() => { setReplaySpeed(prev => Math.min(50, prev + .5)) }}
+              />
+            </div>
+            <div>{formatTime(frameTick / 64)} / {formatTime(totalMatchTicks / 64)}</div>
             <input
-              type="button"
-              value={!replayPlaying ? "||" : (replaySpeed) + "x"}
-              onClick={() => setReplayPlaying((p) => !p)}
-            />
-            <input
-              type="button"
-              value=">>>"
-              onClick={() => { setReplaySpeed(prev => Math.min(50, prev + .5)) }}
+              id="volume-slider"
+              type="range"
+              min={0}
+              max={totalFrames}
+              step={1}
+              value={currFrame}
+              onChange={(e) => setcurrFrame(Number(e.target.value))}
+              className="w-full cursor-pointer accent-blue-600"
             />
           </div>
-          <div>{formatTime(frameTick / 64)} / {formatTime(totalMatchTicks / 64)}</div>
-                <input
-        id="volume-slider"
-        type="range"
-        min={0}
-        max={totalFrames}
-        step={1}
-        value={currFrame}
-        onChange={(e) => setcurrFrame(Number(e.target.value))}
-        className="w-full cursor-pointer accent-blue-600"
-      />
-        </div>
 
-        <div>Archmother Stats
-          <div>Souls: {souls1}</div>
-          <div>kills: {kills1}</div>
+          <div>Archmother Stats
+            <div>Souls: {souls1}</div>
+            <div>kills: {kills1}</div>
+          </div>
         </div>
-      </div>
-      {error && <pre>Error: {error}</pre>}
-      <MapView>
-        <MapPoints points={players} />
-        <MapPoints points={troopers} lift={20} />
-        <MapPoints points={bosses} lift={20} />
-      </MapView>
-    </section>
+        {error && <pre>Error: {error}</pre>}
+        <MapView>
+          <MapPoints points={players} />
+          <MapPoints points={troopers} lift={20} />
+          <MapPoints points={bosses} lift={20} />
+        </MapView>
+      </section>
+      <section className="bg-[#0b0d12]">
+        <KDBarChart allHeroStats={heroStats} maxKillsDeaths={maxKillsDeaths} />
+        <SoulsLineChart chartData={visibleSoulsChartData} maxTick={totalMatchTicks} maxSouls={maxTeamSouls} />
+      </section>
+
+    </>
   );
 }
