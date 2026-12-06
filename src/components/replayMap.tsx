@@ -1,13 +1,15 @@
 // A player's deaths or kills on the 3D map, coloured by the dead player's team
 // (red = Hidden King, blue = Archmother). Click a point for who killed whom.
 
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { query } from "../utils/db";
 import MapPoints, { type MapPoint } from "./MapPoints";
 import MapView from "./MapView";
 
 import type { PlayerRow, TrooperRow, BossRow } from "../types/rowTypes";
 import { KDBarChart } from "./kdBarChart";
+import SoulsLineChart from "./soulsLineChart";
+
 function mapRangeToHex(
   value: number,
   minVal: number,
@@ -101,6 +103,12 @@ const TROOPER_TICK_STEP = 64;
 // so one replay frame = 8 ticks and currFrame counts frames.
 const PLAYER_TICK_STEP = 8;
 
+// Game seconds between points on the souls line chart.
+const SOULS_CHART_INTERVAL_SECONDS = 5;
+
+// Real-time milliseconds between souls line chart updates during playback.
+const SOULS_CHART_REFRESH_MS = 5000;
+
 // Loads about 1 minute of gameplay per sql chunk pulled
 const CHUNK_TICKS = 64 * 60;
 
@@ -143,6 +151,21 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
 
   const frameTick = Math.max(0, currFrame) * PLAYER_TICK_STEP; // based on player tick step since its 8 ticks per second
 
+  // The souls chart shows the match up to soulsChartTick, which catches up to the
+  // replay clock every SOULS_CHART_REFRESH_MS of real time instead of every frame.
+  const [soulsChartTick, setSoulsChartTick] = useState(0);
+  const frameTickRef = useRef(frameTick);
+  useEffect(() => {
+    frameTickRef.current = frameTick;
+    // Jumping back (scrubbing, looping, a new match) updates the chart right away,
+    // so it never shows souls from past the replay clock.
+    if (frameTick < soulsChartTick) setSoulsChartTick(frameTick);
+  }, [frameTick, soulsChartTick]);
+  useEffect(() => {
+    const id = setInterval(() => setSoulsChartTick(frameTickRef.current), SOULS_CHART_REFRESH_MS);
+    return () => clearInterval(id);
+  }, []);
+
 
 
   /***************************************************************************
@@ -159,6 +182,41 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
     query<{ total_ticks: number }>(MATCH_SQL, [matchId], controller.signal)
       .then(({ rows }) => {
         setTotalMatchTicks(rows[0]?.total_ticks ?? 0);
+        setError(null);
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err));
+      });
+    return () => controller.abort();
+  }, [matchId]);
+
+  // Chart Y axis tops for the whole match, so the charts are fixed from the start
+  // instead of growing as playback goes on. Asked of the database because player
+  // rows load a minute at a time.
+  // max_souls: highest souls either team reaches. Sums each player's highest net
+  //   worth per team, which can only be at or slightly above the real team peak.
+  // max_kd: highest kills or deaths any one player ends up with.
+  const [maxTeamSouls, setMaxTeamSouls] = useState(0);
+  const [maxKillsDeaths, setMaxKillsDeaths] = useState(0);
+  const MATCH_MAXES_SQL = `
+    SELECT
+      (SELECT MAX(team_souls) FROM (
+        SELECT p.team, SUM(pm.max_nw) AS team_souls
+        FROM (
+          SELECT steam_id, MAX(gold_net_worth) AS max_nw
+          FROM player_ticks WHERE match_id = $1 GROUP BY steam_id
+        ) pm
+        JOIN players p ON p.match_id = $1 AND p.account_id = pm.steam_id - 76561197960265728
+        GROUP BY p.team
+      )) AS max_souls,
+      (SELECT GREATEST(MAX(kills), MAX(deaths)) FROM player_ticks WHERE match_id = $1) AS max_kd;
+  `;
+  useEffect(() => {
+    const controller = new AbortController();
+    query<{ max_souls: number | null; max_kd: number | null }>(MATCH_MAXES_SQL, [matchId], controller.signal)
+      .then(({ rows }) => {
+        setMaxTeamSouls(Number(rows[0]?.max_souls ?? 0));
+        setMaxKillsDeaths(Number(rows[0]?.max_kd ?? 0));
         setError(null);
       })
       .catch((err) => {
@@ -215,9 +273,35 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
         kills[r.team] += r.kills;
       }
       out.push({ souls, kills });
+
+     
     }
+    
     return out;
   }, [rows]);
+
+  // Souls per team for the line chart. Memoized so the chart only re-renders when
+  // teamTotals changes, not on every playback frame.
+  // One point every SOULS_CHART_INTERVAL_SECONDS: teamTotals has one entry per
+  // frame (8 ticks), so keep every (64 * seconds / 8)th entry.
+  const soulsChartData = useMemo(() => {
+    const framesPerPoint = (64 * SOULS_CHART_INTERVAL_SECONDS) / PLAYER_TICK_STEP;
+    const out: { timeStamp: number; hiddenKing: number; archMother: number }[] = [];
+    for (let i = 0; i < teamTotals.length; i += framesPerPoint) {
+      out.push({
+        timeStamp: i * PLAYER_TICK_STEP,
+        hiddenKing: teamTotals[i].souls[0],
+        archMother: teamTotals[i].souls[1],
+      });
+    }
+    return out;
+  }, [teamTotals]);
+
+  // The points up to soulsChartTick (soulsChartData is in tick order).
+  const visibleSoulsChartData = useMemo(() => {
+    const ticksPerPoint = 64 * SOULS_CHART_INTERVAL_SECONDS;
+    return soulsChartData.slice(0, Math.floor(soulsChartTick / ticksPerPoint) + 1);
+  }, [soulsChartData, soulsChartTick]);
 
   // Past the loaded rows, keep showing the last known totals.
   const totals = teamTotals[Math.min(frameTick / PLAYER_TICK_STEP, teamTotals.length - 1)];
@@ -230,7 +314,11 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
   ****************************************************************************/
 
   // Load player rows chunk by chunk: the first chunk when the match changes, then
-  // the next one whenever playback is within a minute of the end of what's loaded.
+  // the next one whenever playback is within half a minute of the end of what's
+  // loaded. Scrubbing past the loaded part fetches everything up to a minute past
+  // the replay clock in one request, instead of one minute at a time. Rows stay
+  // contiguous from tick 0 because team totals and the K/D chart carry each
+  // player's latest values forward.
   const freshMatchPlayers = loadedPlayers.matchId !== matchId;
   const allLoadedPlayers = totalMatchTicks > 0 && loadedPlayers.until > totalMatchTicks;
   const needMorePlayers =
@@ -250,7 +338,7 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
   useEffect(() => {
     if (!needMorePlayers) return;
     const from = freshMatchPlayers ? 0 : loadedPlayers.until;
-    const to = from + CHUNK_TICKS;
+    const to = Math.max(from, frameTickRef.current) + CHUNK_TICKS;
     const controller = new AbortController();
     query<PlayerRow>(PLAYER_SQL, [matchId, from, to], controller.signal)
       .then(({ rows: chunk }) => {
@@ -311,7 +399,8 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
   useEffect(() => {
     if (!needMoreTroopers) return;
     const from = freshMatchTroopers ? 0 : loadedTroopers.until;
-    const to = from + CHUNK_TICKS;
+    // Same as players: scrubbing ahead loads up to a minute past the clock in one go.
+    const to = Math.max(from, frameTickRef.current) + CHUNK_TICKS;
     const controller = new AbortController();
     query<TrooperRow>(TROOPER_SQL, [matchId, from, to], controller.signal)
       .then(({ rows: chunk }) => {
@@ -484,7 +573,8 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
         </MapView>
       </section>
       <section className="bg-[#0b0d12]">
-        <KDBarChart allHeroStats={heroStats} />
+        <KDBarChart allHeroStats={heroStats} maxKillsDeaths={maxKillsDeaths} />
+        <SoulsLineChart chartData={visibleSoulsChartData} maxTick={totalMatchTicks} maxSouls={maxTeamSouls} />
       </section>
 
     </>
