@@ -2,15 +2,18 @@
 // (red = Hidden King, blue = Archmother). Click a point for who killed whom.
 
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { query } from "../utils/db";
-import { mapRangeToHex, formatTime } from "../utils/formatting";
-import MapPoints, { type MapPoint } from "./MapPoints";
-import MapView from "./MapView";
+import { query } from "../../utils/db";
+import { mapRangeToHex, formatTime } from "../../utils/formatting";
+import MapPoints, { type MapPoint } from ".././MapPoints";
+import MapView from ".././MapView";
 
-import type { PlayerRow, TrooperRow, BossRow } from "../types/rowTypes";
-import { KDBarChart } from "./kdBarChart";
-import SoulsLineChart from "./soulsLineChart";
+import type { PlayerRow, TrooperRow, BossRow } from "../../types/rowTypes";
+import { KDBarChart } from ".././kdBarChart";
+import SoulsLineChart from ".././soulsLineChart";
 import Slider from '@mui/material/Slider';
+
+import * as C from "./replayConstants";
+
 
 
 const TEAM_COLORS: Record<number, string> = { 0: "#d7191c", 1: "#82dcff" };
@@ -64,19 +67,6 @@ function trooperPoint(t: TrooperRow): MapPoint {
 }
 
 
-// troopers are stored every 64 ticks (TICK_SAMPLING in scripts/addMatch.py)
-const TROOPER_TICK_STEP = 64;
-// player_ticks keeps every 8th game tick (TICK_SAMPLING in scripts/addMatch.py),
-// so one replay frame = 8 ticks and currFrame counts frames.
-const PLAYER_TICK_STEP = 8;
-
-// Game seconds between points on the souls line chart.
-const SOULS_CHART_INTERVAL_SECONDS = 5;
-// Real-time milliseconds between souls line chart updates during playback.
-const SOULS_CHART_REFRESH_MS = 5000;
-// Loads about 1 minute of gameplay per sql chunk pulled
-const CHUNK_TICKS = 64 * 60;
-
 export default function ReplayMap({ accountId }: { accountId: number }) {
   const [matchId, setWantedMatchId] = useState<number>(0) // test 142137546
   const [totalMatchTicks, setTotalMatchTicks] = useState<number>(0)
@@ -105,14 +95,14 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
    *******/
   // Frames in the whole match. Until the match length is known, stay on frame 0.
   const totalFrames =
-    totalMatchTicks > 0 ? Math.floor(totalMatchTicks / PLAYER_TICK_STEP) + 1 : 1;
+    totalMatchTicks > 0 ? Math.floor(totalMatchTicks / C.PLAYER_TICK_STEP) + 1 : 1;
 
   // Loop back to the start when the replay runs off either end.
   useEffect(() => {
     if (currFrame >= totalFrames || currFrame < 0) setcurrFrame(0);
   }, [currFrame, totalFrames]);
 
-  const frameTick = Math.max(0, currFrame) * PLAYER_TICK_STEP; // based on player tick step since its 8 ticks per second
+  const frameTick = Math.max(0, currFrame) * C.PLAYER_TICK_STEP; // based on player tick step since its 8 ticks per second
 
   // The souls chart shows the match up to soulsChartTick, which catches up to the
   // replay clock every SOULS_CHART_REFRESH_MS of real time instead of every frame.
@@ -125,7 +115,7 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
     if (frameTick < soulsChartTick) setSoulsChartTick(frameTick);
   }, [frameTick, soulsChartTick]);
   useEffect(() => {
-    const id = setInterval(() => setSoulsChartTick(frameTickRef.current), SOULS_CHART_REFRESH_MS);
+    const id = setInterval(() => setSoulsChartTick(frameTickRef.current), C.SOULS_CHART_REFRESH_MS);
     return () => clearInterval(id);
   }, []);
 
@@ -222,7 +212,7 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
     const out: { souls: [number, number]; kills: [number, number] }[] = [];
     const lastTick = rows.length ? rows[rows.length - 1].tick : -1;
     let i = 0;
-    for (let tick = 0; tick <= lastTick; tick += PLAYER_TICK_STEP) {
+    for (let tick = 0; tick <= lastTick; tick += C.PLAYER_TICK_STEP) {
       while (i < rows.length && rows[i].tick <= tick) {
         latest.set(rows[i].account_id, rows[i]);
         i++;
@@ -244,11 +234,11 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
   // One point every SOULS_CHART_INTERVAL_SECONDS: teamTotals has one entry per
   // frame (8 ticks), so keep every (64 * seconds / 8)th entry.
   const soulsChartData = useMemo(() => {
-    const framesPerPoint = (64 * SOULS_CHART_INTERVAL_SECONDS) / PLAYER_TICK_STEP;
+    const framesPerPoint = (64 * C.SOULS_CHART_INTERVAL_SECONDS) / C.PLAYER_TICK_STEP;
     const out: { timeStamp: number; hiddenKing: number; archMother: number }[] = [];
     for (let i = 0; i < teamTotals.length; i += framesPerPoint) {
       out.push({
-        timeStamp: i * PLAYER_TICK_STEP,
+        timeStamp: i * C.PLAYER_TICK_STEP,
         hiddenKing: teamTotals[i].souls[0],
         archMother: teamTotals[i].souls[1],
       });
@@ -258,12 +248,12 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
 
   // The points up to soulsChartTick (soulsChartData is in tick order).
   const visibleSoulsChartData = useMemo(() => {
-    const ticksPerPoint = 64 * SOULS_CHART_INTERVAL_SECONDS;
+    const ticksPerPoint = 64 * C.SOULS_CHART_INTERVAL_SECONDS;
     return soulsChartData.slice(0, Math.floor(soulsChartTick / ticksPerPoint) + 1);
   }, [soulsChartData, soulsChartTick]);
 
   // Past the loaded rows, keep showing the last known totals.
-  const totals = teamTotals[Math.min(frameTick / PLAYER_TICK_STEP, teamTotals.length - 1)];
+  const totals = teamTotals[Math.min(frameTick / C.PLAYER_TICK_STEP, teamTotals.length - 1)];
   const [kills0, kills1] = totals?.kills ?? [0, 0]; // total kills per team (hiddenking , archmother)
   const [souls0, souls1] = totals?.souls ?? [0, 0]; // total souls per team (hiddenking , archmother)
 
@@ -281,7 +271,7 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
   const freshMatchPlayers = loadedPlayers.matchId !== matchId;
   const allLoadedPlayers = totalMatchTicks > 0 && loadedPlayers.until > totalMatchTicks;
   const needMorePlayers =
-    freshMatchPlayers || (!allLoadedPlayers && frameTick + CHUNK_TICKS / 2 >= loadedPlayers.until);
+    freshMatchPlayers || (!allLoadedPlayers && frameTick + C.CHUNK_TICKS / 2 >= loadedPlayers.until);
 
   const PLAYER_SQL = `
     SELECT pt.tick, p.account_id, pt.hero_id, hn.name, p.player_name, p.team, pt.x, pt.y, pt.z, pt.souls, pt.gold_net_worth, pt.kills, pt.deaths, pt.assists, pt.hero_damage, pt.objective_damage, pt.denies, pt.has_rejuvenator
@@ -297,7 +287,7 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
   useEffect(() => {
     if (!needMorePlayers) return;
     const from = freshMatchPlayers ? 0 : loadedPlayers.until;
-    const to = Math.max(from, frameTickRef.current) + CHUNK_TICKS;
+    const to = Math.max(from, frameTickRef.current) + C.CHUNK_TICKS;
     const controller = new AbortController();
     query<PlayerRow>(PLAYER_SQL, [matchId, from, to], controller.signal)
       .then(({ rows: chunk }) => {
@@ -374,7 +364,7 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
   const freshMatchTroopers = loadedTroopers.matchId !== matchId;
   const allLoadedTroopers = totalMatchTicks > 0 && loadedTroopers.until > totalMatchTicks;
   const needMoreTroopers =
-    freshMatchTroopers || (!allLoadedTroopers && frameTick + CHUNK_TICKS / 2 >= loadedTroopers.until);
+    freshMatchTroopers || (!allLoadedTroopers && frameTick + C.CHUNK_TICKS / 2 >= loadedTroopers.until);
 
 
   const TROOPER_SQL = `
@@ -388,7 +378,7 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
     if (!needMoreTroopers) return;
     const from = freshMatchTroopers ? 0 : loadedTroopers.until;
     // Same as players: scrubbing ahead loads up to a minute past the clock in one go.
-    const to = Math.max(from, frameTickRef.current) + CHUNK_TICKS;
+    const to = Math.max(from, frameTickRef.current) + C.CHUNK_TICKS;
     const controller = new AbortController();
     query<TrooperRow>(TROOPER_SQL, [matchId, from, to], controller.signal)
       .then(({ rows: chunk }) => {
@@ -417,7 +407,7 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
 
   // Troopers are only recorded every 64 ticks, so show the latest sample at or
   // before the frame on screen.
-  const trooperTick = frameTick - (frameTick % TROOPER_TICK_STEP);
+  const trooperTick = frameTick - (frameTick % C.TROOPER_TICK_STEP);
   const troopers = useMemo(() => {
     const r = trooperRanges.get(trooperTick);
     return r ? trooperRows.slice(r[0], r[1]).map(trooperPoint) : [];
@@ -482,7 +472,7 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
   // would drop out and come back during playback.
   const heroStats = useMemo(() => {
     const latest = new Map<number, PlayerRow>(); // account_id -> latest row
-    for (let t = frameTick; t >= 0 && latest.size < 12; t -= PLAYER_TICK_STEP) {
+    for (let t = frameTick; t >= 0 && latest.size < 12; t -= C.PLAYER_TICK_STEP) {
       const range = playerRanges.get(t);
       if (!range) continue;
       for (let i = range[0]; i < range[1]; i++) {
