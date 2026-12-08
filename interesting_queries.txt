@@ -1,0 +1,29 @@
+kills while 50< health:
+
+WITH kills AS (
+    SELECT d.*,
+           (SELECT min(v.tick) FROM player_ticks v
+             WHERE v.match_id = d.match_id
+               AND v.steam_id - 76561197960265728 = d.account_id
+               AND NOT v.is_alive
+               AND v.tick >= d.game_time_s * 64) AS death_tick
+    FROM player_deaths d
+    WHERE d.killer_account_id = 906921224
+      AND d.account_id <> d.killer_account_id      -- skip suicides
+      -- AND d.match_id = 142137546
+)
+SELECT printf('%d:%02d', d.game_time_s // 60, d.game_time_s % 60) AS time,
+       kt.health AS my_health, kt.max_health AS my_max_health,
+       p.player_name AS victim_name,
+       coalesce(h.name, 'hero ' || d.hero_id) AS victim_hero,
+       k.name AS my_hero,
+       d.death_pos_x, d.death_pos_y, d.death_pos_z, d.match_id
+FROM kills d
+JOIN player_ticks kt ON kt.match_id = d.match_id
+                    AND kt.steam_id - 76561197960265728 = d.killer_account_id
+                    AND kt.tick = d.death_tick
+JOIN players p ON p.match_id = d.match_id AND p.account_id = d.account_id
+LEFT JOIN hero_names h ON h.hero_id = d.hero_id
+LEFT JOIN hero_names k ON k.hero_id = d.killer_hero_id
+WHERE kt.health <= 50
+ORDER BY d.match_id, d.game_time_s;
