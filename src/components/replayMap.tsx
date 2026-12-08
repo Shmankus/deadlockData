@@ -3,47 +3,15 @@
 
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { query } from "../utils/db";
+import { mapRangeToHex, formatTime } from "../utils/formatting";
 import MapPoints, { type MapPoint } from "./MapPoints";
 import MapView from "./MapView";
 
 import type { PlayerRow, TrooperRow, BossRow } from "../types/rowTypes";
 import { KDBarChart } from "./kdBarChart";
 import SoulsLineChart from "./soulsLineChart";
+import Slider from '@mui/material/Slider';
 
-function mapRangeToHex(
-  value: number,
-  minVal: number,
-  maxVal: number,
-  startHex: string,
-  endHex: string
-): string {
-  const ratio =
-    maxVal === minVal
-      ? 0
-      : (Math.min(Math.max(value, minVal), maxVal) - minVal) / (maxVal - minVal);
-  const hexToRgb = (hex: string): [number, number, number] => {
-    const clean = hex.replace(/^#/, '');
-    const full = clean.length === 3
-      ? clean.split('').map((c) => c + c).join('')
-      : clean;
-    const num = parseInt(full, 16);
-    return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
-  };
-  const [r1, g1, b1] = hexToRgb(startHex);
-  const [r2, g2, b2] = hexToRgb(endHex);
-  const toHex = (n: number) => Math.round(n).toString(16).padStart(2, '0');
-  const r = toHex(r1 + ratio * (r2 - r1));
-  const g = toHex(g1 + ratio * (g2 - g1));
-  const b = toHex(b1 + ratio * (b2 - b1));
-  return `#${r}${g}${b}`;
-}
-
-function formatTime(totalSeconds: number) {
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = Math.floor(totalSeconds % 60);
-
-  return `${minutes}:${seconds.toString().padStart(2, '0')}`;
-}
 
 const TEAM_COLORS: Record<number, string> = { 0: "#d7191c", 1: "#82dcff" };
 const TEAM_COLORS_RANGE: Record<number, string[]> = { 0: ["#ffd517", "#d7191c"], 1: ["#995aff", "#82ffc9"] };
@@ -98,24 +66,19 @@ function trooperPoint(t: TrooperRow): MapPoint {
 
 // troopers are stored every 64 ticks (TICK_SAMPLING in scripts/addMatch.py)
 const TROOPER_TICK_STEP = 64;
-
 // player_ticks keeps every 8th game tick (TICK_SAMPLING in scripts/addMatch.py),
 // so one replay frame = 8 ticks and currFrame counts frames.
 const PLAYER_TICK_STEP = 8;
 
 // Game seconds between points on the souls line chart.
 const SOULS_CHART_INTERVAL_SECONDS = 5;
-
 // Real-time milliseconds between souls line chart updates during playback.
 const SOULS_CHART_REFRESH_MS = 5000;
-
 // Loads about 1 minute of gameplay per sql chunk pulled
 const CHUNK_TICKS = 64 * 60;
 
-
-
 export default function ReplayMap({ accountId }: { accountId: number }) {
-  const [matchId, setWantedMatchId] = useState<number>(0) // test 146574328
+  const [matchId, setWantedMatchId] = useState<number>(0) // test 142137546
   const [totalMatchTicks, setTotalMatchTicks] = useState<number>(0)
   const [currFrame, setcurrFrame] = useState<number>(0);
   const [replaySpeed, setReplaySpeed] = useState<number>(6); // real time delay is 125
@@ -226,8 +189,6 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
   }, [matchId]);
 
   // highest kill game match_id
-
-
   const HIGHEST_KILL_GAME_SQL = `
  SELECT ps.match_id
            FROM player_stats ps JOIN matches m ON ps.match_id = m.match_id 
@@ -273,10 +234,8 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
         kills[r.team] += r.kills;
       }
       out.push({ souls, kills });
-
-     
     }
-    
+
     return out;
   }, [rows]);
 
@@ -373,6 +332,35 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
     const range = playerRanges.get(frameTick);
     return range ? rows.slice(range[0], range[1]).map(playerPoint) : [];
   }, [rows, playerRanges, frameTick]);
+
+
+  interface DeathTick {
+    tick: number;
+  }
+  const [deathTicks, setDeathTicks] = useState<DeathTick[]>([]);
+
+  const DEATH_TICKS_SQL = `SELECT tick
+           FROM (
+               SELECT t.*,
+                      LAG(deaths, 1, 0) OVER (PARTITION BY match_id, steam_id ORDER BY tick) AS prev_val
+               FROM player_ticks t
+           ) x
+           WHERE deaths > prev_val
+             AND match_id = ?
+             AND steam_id = ? + 76561197960265728;`;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    query<DeathTick>(DEATH_TICKS_SQL, [matchId, accountId], controller.signal)
+      .then(({ rows }) => {
+        setDeathTicks(rows);
+        setError(null);
+      })
+      .catch((err) => {
+        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err));
+      });
+    return () => controller.abort();
+  }, [matchId, accountId]);
 
 
   /***************************************************************************
@@ -483,14 +471,11 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
   }, [bossRows, frameTick]);
 
 
-
-
   /**
    * 
    * CURRENT KILLS AND DEATHS PER CHARACTER IN GAME
    * 
    */
-
 
   // Each player's latest row at or before this frame. Players are missing from
   // some ticks, so this looks back until it has all 12; otherwise their bars
@@ -507,6 +492,11 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
     // Hidden King first, then Archmother
     return [...latest.values()].sort((a, b) => a.team - b.team || a.hero_id - b.hero_id);
   }, [rows, playerRanges, frameTick]);
+
+  const marks = deathTicks.map(({ tick }: { tick: number }) => ({
+    value: tick / 8,
+    label: "X",
+  }));
 
   return (
     <>
@@ -548,15 +538,36 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
               />
             </div>
             <div>{formatTime(frameTick / 64)} / {formatTime(totalMatchTicks / 64)}</div>
-            <input
-              id="volume-slider"
-              type="range"
+            <Slider
               min={0}
               max={totalFrames}
-              step={1}
               value={currFrame}
-              onChange={(e) => setcurrFrame(Number(e.target.value))}
-              className="w-full cursor-pointer accent-blue-600"
+              onChange={(_, newValue) => setcurrFrame(newValue as number)}
+              marks={marks}
+              valueLabelDisplay="auto"
+              valueLabelFormat={(val) => new Date(val).toLocaleTimeString()}
+              sx={{
+                // Unselected mark dots (on the inactive rail)
+                '& .MuiSlider-mark': {
+                  backgroundColor: '#9e9e9e',
+                  height: 8,
+                  width: 2,
+                },
+                // Active mark dots (on the filled track)
+                '& .MuiSlider-markActive': {
+                  backgroundColor: '#ffffff',
+                  opacity: 1,
+                },
+                // Mark text labels
+                '& .MuiSlider-markLabel': {
+                  color: '#757575',
+                },
+                // Active mark text labels (marks <= current slider value)
+                '& .MuiSlider-markLabelActive': {
+                  color: '#d21919',
+                  fontWeight: 'bold',
+                },
+              }}
             />
           </div>
 
