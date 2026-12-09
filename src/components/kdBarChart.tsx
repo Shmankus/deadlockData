@@ -5,7 +5,7 @@ import { CustomHeroTick } from "../utils/gloatTicks";
 import { memo } from "react";
 import type { PlayerRow } from "../types/rowTypes";
 // i.e. the chart would draw exactly the same bars.
-type KDBarChartProps = { allHeroStats: PlayerRow[]; maxKillsDeaths: number };
+type KDBarChartProps = { allHeroStats: PlayerRow[]; maxKillsDeaths: number, orientation?: "left" | "right", setTrackedPlayerId: (id: number) => void };
 
 function sameKillsDeaths(a: KDBarChartProps, b: KDBarChartProps) {
   const x = a.allHeroStats, y = b.allHeroStats;
@@ -18,34 +18,43 @@ function sameKillsDeaths(a: KDBarChartProps, b: KDBarChartProps) {
 // memo + sameKillsDeaths: ReplayMap re-renders every frame, but the chart only
 // re-renders when someone's kills or deaths change, not 8 times a second.
 // maxKillsDeaths is the highest kills or deaths any player reaches in the match:
-// the Y axis is fixed to it so the bars don't rescale as the match goes on.
-export const KDBarChart = memo(function KDBarChart({ allHeroStats, maxKillsDeaths }: KDBarChartProps) {
+// the X (value) axis is fixed to it so the bars don't rescale as the match goes on.
+export const KDBarChart = memo(function KDBarChart({ allHeroStats, maxKillsDeaths, orientation, setTrackedPlayerId }: KDBarChartProps) {
   return (
-    <div style={{ width: "100%", height: "400px" }}>
+    <div style={{ width: "100%", height: "100%" }}>
       <ResponsiveContainer width="100%" height="100%">
+        {/* layout="vertical" makes the bars run horizontally: heroes down the Y axis, counts along X */}
         <BarChart
+          layout="vertical"
           data={allHeroStats}
-          margin={{
-            top: 5,
-            right: 16,
-            left: 0,
-            bottom: 20, // Increased slightly so 24px icons aren't clipped
-          }}
+          margin={{ top: 5, right: 16, left: 0, bottom: 5 }}
         >
-          <CartesianGrid strokeDasharray="3 3" />
-          <XAxis dataKey="name" tick={<CustomHeroTick />} interval={0} height={45} />
+    
+          <YAxis
+            type="category"
+            dataKey="name"
+            tick={<CustomHeroTick side={orientation} size={32} setTrackedPlayerId={setTrackedPlayerId} rows={allHeroStats} />}
+            interval={0}
+            width={44}
+            orientation={orientation}
+            reversed={orientation === "right"
+              
+              
+            }
+          />
 
           {/* "dataMax" fallback: until the match's max arrives, fit the bars on screen. */}
-          <YAxis
-            width={50}
+          <XAxis
+            type="number"
             allowDecimals={false}
             domain={[0, maxKillsDeaths > 0 ? maxKillsDeaths : "dataMax"]}
+            reversed={orientation === "right"}
           />
           <Tooltip />
           <Legend />
           {/* animation off: a kill shouldn't make every bar regrow */}
-          <Bar dataKey="kills" name="Kills" fill="#00b4e1" radius={[10, 10, 0, 0]} isAnimationActive={false} />
-          <Bar dataKey="deaths" name="Deaths" fill="#d04500" radius={[10, 10, 0, 0]} isAnimationActive={false} />
+          <Bar dataKey="kills" name="Kills" fill="#00b4e1" radius={[0, 10, 10, 0]} isAnimationActive={false} />
+          <Bar dataKey="deaths" name="Deaths" fill="#d04500" radius={[0, 10, 10, 0]} isAnimationActive={false} />
         </BarChart>
       </ResponsiveContainer>
     </div>
