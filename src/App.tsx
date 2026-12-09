@@ -7,6 +7,7 @@ import { Settings } from "./pages/settingsPage";
 import { About } from "./pages/aboutPage";
 import './index.css';
 import { BrowserRouter, Routes, Route, Router } from 'react-router-dom';
+import { getUsernameFromID } from "./utils/queries";
 
 /**************************************************
 *
@@ -16,9 +17,17 @@ import { BrowserRouter, Routes, Route, Router } from 'react-router-dom';
 
 export default function MatchesCountTest() {
   const [error, setError] = useState<string | null>(null);
-  const [greeting, setGreeting] = useState<string>("Enter a Deadlock ID");
-  const [wanted_id, setWantedID] = useState<number>(906921224);
+  const [greeting, setGreeting] = useState<string>("Unknown");
+  const [deadlockID, setDeadlockID] = useState<number>(906921224);
   const [mapType, setMapType] = useState<string>("deaths");
+
+
+  // Fetch the username for the given account ID and set it as the greeting
+  getUsernameFromID(deadlockID).then((name) => {
+    setGreeting(name);
+  }).catch((err) => {
+    setError(err instanceof Error ? err.message : String(err));
+  });
 
   // any errors stops the page
   if (error) return <pre>Error: {error}</pre>;
@@ -28,13 +37,7 @@ export default function MatchesCountTest() {
     return (
       <>
         <div className="justify-center">
-          <input className=''
-            id="username"
-            type="text"
-            value={wanted_id?.toString()}
-            onChange={(e) => setWantedID(Number.isNaN(parseInt(e.target.value)) ? 0 : parseInt(e.target.value))}
-            placeholder="Enter text..."
-          />
+         
           <div>Select A Map Type</div>
           <div className="flex justify-center">
             <input
@@ -48,8 +51,8 @@ export default function MatchesCountTest() {
               onClick={() => { setMapType("replay") }}
             />
           </div>
-          {mapType == "replay" && (<ReplayMap accountId={wanted_id} />)}
-          {mapType == "deaths" && (<DeathMap accountId={wanted_id} />)}
+          {mapType == "replay" && (<ReplayMap accountId={deadlockID} />)}
+          {mapType == "deaths" && (<DeathMap accountId={deadlockID} />)}
           <h1></h1>
         </div>
       </>
@@ -59,7 +62,7 @@ export default function MatchesCountTest() {
   return (
     <>
       <BrowserRouter>
-        <Navbar userName={greeting} />
+        <Navbar userName={greeting} setDeadlockID={setDeadlockID} deadlockID={deadlockID} />
         <Routes>
           <Route path="/" element={<Main />} />
           <Route path="/settings" element={<Settings />} />
