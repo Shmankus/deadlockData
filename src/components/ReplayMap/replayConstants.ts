@@ -8,7 +8,7 @@ export const PLAYER_TICK_STEP = 8;
 // Game seconds between points on the souls line chart.
 export const SOULS_CHART_INTERVAL_SECONDS = 5;
 // Real-time milliseconds between souls line chart updates during playback.
-export const SOULS_CHART_REFRESH_MS = 5000;
+export const SOULS_CHART_REFRESH_MS = 1000;
 // Loads about 1 minute of gameplay per sql chunk pulled
 export const CHUNK_TICKS = 64 * 60;
 

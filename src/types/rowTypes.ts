@@ -7,7 +7,6 @@ export interface PlayerRow {
   team: number;
   name: string;
   player_name: string;
-
   hero_id: number,
   // extras
   kills: number;
@@ -17,7 +16,6 @@ export interface PlayerRow {
   objective_damage: number;
   denies: number;
   souls: number;
-
   has_rejuvenator: boolean;
   gold_net_worth: number;
 
