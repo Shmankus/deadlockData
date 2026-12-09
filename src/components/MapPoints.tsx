@@ -11,7 +11,7 @@
 
 import { Html } from "@react-three/drei";
 import type { ThreeEvent } from "@react-three/fiber";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Color, Object3D, type InstancedMesh } from "three";
 import { gameToThree } from "../utils/mapCoords";
 
@@ -39,6 +39,7 @@ export default function MapPoints({
   radius = 60,
   lift = 40,
   defaultColor = "#ffcc00",
+  trackedPlayerId,
 }: {
   points: MapPoint[];
   /** Sphere radius in game units (the map is ~21,500 across). */
@@ -46,9 +47,16 @@ export default function MapPoints({
   /** Raise points this many units; positions in the data are at the player's feet. */
   lift?: number;
   defaultColor?: string;
+  trackedPlayerId?: number;
 }) {
   const mesh = useRef<InstancedMesh>(null);
-  const [selectedId, setSelectedId] = useState<string | number | null>(null);
+  const [selectedId, setSelectedId] = useState<string | number | null>(trackedPlayerId || null);
+
+  // useState only reads trackedPlayerId on the first render, so follow later changes
+  // (e.g. clicking a hero icon on the K/D chart) here.
+  useEffect(() => {
+    if (trackedPlayerId) setSelectedId(trackedPlayerId);
+  }, [trackedPlayerId]);
 
   // InstancedMesh has a fixed capacity, and changing it means rebuilding the mesh
   // (a visible flicker). Round it up to a power of two and draw only the first

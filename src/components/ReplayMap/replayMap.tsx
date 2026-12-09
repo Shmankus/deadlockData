@@ -337,6 +337,9 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
     label: "X",
   }));
 
+
+  const [trackedPlayerId, setTrackedPlayerId] = useState<number>(accountId);
+
   return (
     <>
       <section className="bg-[#0b0d12]">
@@ -416,16 +419,57 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
           </div>
         </div>
         {error && <pre>Error: {error}</pre>}
-        <MapView>
-          <MapPoints points={players} />
-          <MapPoints points={troopers} lift={20} />
-          <MapPoints points={bosses} lift={20} />
-        </MapView>
       </section>
-      <section className="bg-[#0b0d12]">
-        <KDBarChart allHeroStats={heroStats} maxKillsDeaths={maxKillsDeaths} />
-        <SoulsLineChart chartData={visibleSoulsChartData} maxTick={totalMatchTicks} maxSouls={maxTeamSouls} />
-      </section>
+
+      {/* fixed height (same as the map) so each side column can split it 50/50 */}
+      <div className="flex items-stretch h-[80vh]">
+
+        <div className="flex-1 min-w-0 flex flex-col border-l border-r border-gray-500 overflow-hidden">
+          {/* Top 50% - Centered */}
+          <div className="flex-1 min-h-0 flex items-center justify-center text-lg font-bold">
+            Selected Hero Stats
+          </div>
+
+          {/* Bottom 50% - Centered */}
+          <div className="flex-1 min-h-0 flex items-center justify-center">
+            <KDBarChart
+              allHeroStats={heroStats.slice(0, 6)}
+              maxKillsDeaths={maxKillsDeaths}
+              orientation="right"
+              setTrackedPlayerId={setTrackedPlayerId}
+            />
+          </div>
+        </div>
+
+        
+        <div className="w-[50%] shrink-0 h-full border-l-1 border-r-1 border-gray-500 overflow-hidden">
+          <MapView >
+            <MapPoints points={players} trackedPlayerId={trackedPlayerId} />
+            <MapPoints points={troopers} lift={20} />
+            <MapPoints points={bosses} lift={20} />
+          </MapView>
+        </div>
+
+        <div className="flex-1 min-w-0 flex flex-col border-l border-r border-gray-500 overflow-hidden">
+          {/* Top 50% - Centered */}
+          <div className="flex-1 min-h-0 flex items-center justify-center text-lg font-bold">
+            Selected Hero Stats
+          </div>
+
+          {/* Bottom 50% - Centered */}
+          <div className="flex-1 min-h-0 flex items-center justify-center">
+            <KDBarChart
+              allHeroStats={heroStats.slice(6, 12)}
+              maxKillsDeaths={maxKillsDeaths}
+              orientation="left"
+              setTrackedPlayerId={setTrackedPlayerId}
+            />
+          </div>
+        </div>
+
+
+      </div>
+      <SoulsLineChart chartData={visibleSoulsChartData} maxTick={totalMatchTicks} maxSouls={maxTeamSouls} />
 
     </>
   );
