@@ -96,9 +96,6 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
 
   const [bossRows, setBossRows] = useState<BossRow[]>([]);
 
-
-
-
   // max values for charts
   const [maxTeamSouls, setMaxTeamSouls] = useState(0); // highest souls either team reaches
   const [maxKillsDeaths, setMaxKillsDeaths] = useState(0); // either kills or deaths max

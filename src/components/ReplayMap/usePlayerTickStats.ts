@@ -69,9 +69,10 @@ export function usePlayerDeathTicks(matchId: number, accountId: number, setDeath
 
     useEffect(() => {
         const controller = new AbortController();
-        query<number>(DEATH_TICKS_SQL, [matchId, accountId], controller.signal)
+        // Each row is an object ({ tick }), not a bare number, so pull the tick out.
+        query<{ tick: number }>(DEATH_TICKS_SQL, [matchId, accountId], controller.signal)
             .then(({ rows }) => {
-                setDeathTicks(rows);
+                setDeathTicks(rows.map((r) => r.tick));
                 setError(null);
             })
             .catch((err) => {
