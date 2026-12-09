@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { query } from "./utils/db";
 import DeathMap from "./components//DeathMap";
-import ReplayMap from "./components/replayMap";
+import ReplayMap from "./components/ReplayMap/replayMap";
 import { Navbar } from "./components/Navbar";
 import { Settings } from "./pages/settingsPage";
 import { About } from "./pages/aboutPage";
