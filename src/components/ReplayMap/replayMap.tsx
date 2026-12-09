@@ -227,7 +227,7 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
   // contiguous from tick 0 because team totals and the K/D chart carry each
   // player's latest values forward.
 
-  usePlayerTickStats(loadedPlayers, matchId, frameTick, totalMatchTicks, frameTickRef, playerRows, setPlayerRows, setLoadedPlayers, setError);
+  usePlayerTickStats(loadedPlayers, matchId, frameTick, totalMatchTicks, frameTickRef, setPlayerRows, setLoadedPlayers, setError);
   // Where each tick's player rows sit in `playerRows`: tick -> [first row, last row + 1].
   // Not every tick has all 12 players, so this goes by where the tick changes.
   // Rebuilt only when a player chunk arrives.

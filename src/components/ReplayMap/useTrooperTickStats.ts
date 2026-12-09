@@ -4,7 +4,7 @@
  * Hooks for loading trooper tick data from the database into the respective useEffect(s).
  * 
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect } from "react";
 import { query } from "../../utils/db";
 import * as C from "./replayConstants";
 import type { TrooperRow } from "../../types/rowTypes";

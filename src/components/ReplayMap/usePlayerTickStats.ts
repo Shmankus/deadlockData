@@ -15,7 +15,7 @@ import type { PlayerRow } from "../../types/rowTypes.ts";
 // per match player tick data
 // ============================================================================
 
-export function usePlayerTickStats(loadedPlayers: { matchId: number; until: number }, matchId: number, frameTick: number, totalMatchTicks: number, frameTickRef: React.RefObject<number>, playerRows: PlayerRow[], setPlayerRows: React.Dispatch<React.SetStateAction<PlayerRow[]>>, setLoadedPlayers: React.Dispatch<React.SetStateAction<{ matchId: number; until: number }>>, setError: React.Dispatch<React.SetStateAction<string | null>>) {
+export function usePlayerTickStats(loadedPlayers: { matchId: number; until: number }, matchId: number, frameTick: number, totalMatchTicks: number, frameTickRef: React.RefObject<number>, setPlayerRows: React.Dispatch<React.SetStateAction<PlayerRow[]>>, setLoadedPlayers: React.Dispatch<React.SetStateAction<{ matchId: number; until: number }>>, setError: React.Dispatch<React.SetStateAction<string | null>>) {
     const freshMatchPlayers = loadedPlayers.matchId !== matchId;
     const allLoadedPlayers = totalMatchTicks > 0 && loadedPlayers.until > totalMatchTicks;
     const needMorePlayers =
