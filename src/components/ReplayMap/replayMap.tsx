@@ -103,12 +103,10 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
 
   // performance helpers
 
-  // How far into the match (in ticks) the souls chart draws. A slower copy of frameTick:
-  // it only catches up every SOULS_CHART_REFRESH_MS, so the chart re-renders every
-  // few seconds instead of on every playback frame.
+  // How far into the match (in ticks) the souls chart draws. A slower copy of frameTick: it only catches up every SOULS_CHART_REFRESH_MS, so the chart re-renders every
   const [soulsChartTick, setSoulsChartTick] = useState(0);
 
-  // if error
+  // if error with sql or fetch
   const [error, setError] = useState<string | null>(null);
 
   // Replay clock: based on 125 as real time delay with a speed multiplier. 8 game ticks per second, so 1 frame = 8 ticks.
@@ -310,11 +308,11 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
     return points;
   }, [bossRows, frameTick]);
 
-  /**
+  /***************************************************************************
    * 
    * CURRENT KILLS AND DEATHS PER CHARACTER IN GAME
    * 
-   */
+  ***************************************************************************/
 
   // Each player's latest row at or before this frame. Players are missing from
   // some ticks, so this looks back until it has all 12; otherwise their bars
