@@ -9,6 +9,7 @@ import SoulsLineChart from ".././soulsLineChart";
 import Slider from '@mui/material/Slider';
 import MapPoints, { type MapPoint } from ".././MapPoints";
 import MapView from ".././MapView";
+import MatchSelector from "./matchSelector";
 
 //types 
 import * as C from "./replayConstants";
@@ -75,6 +76,11 @@ function trooperPoint(t: TrooperRow): MapPoint {
 
 
 export default function ReplayMap({ accountId }: { accountId: number }) {
+
+  // UI toggles
+  const [selectingMatch, setSelectingMatch] = useState<boolean>(true);
+
+
 
   // match and replay states
   const [matchId, setWantedMatchId] = useState<number>(0) // test 142137546
@@ -419,9 +425,16 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
         {error && <pre>Error: {error}</pre>}
       </section>
 
-      {/* fixed height (same as the map) so each side column can split it 50/50 */}
-      <div className="flex items-stretch h-[80vh]">
-        <div className="flex-1 min-w-0 flex flex-col border-l border-r border-gray-500 overflow-hidden">
+      {/* LEFT OF MAP*/}
+      <div className="flex h-full">
+        {selectingMatch ?
+        (
+        <div className="flex-1 h-full min-w-0 flex flex-col border-l border-r border-gray-500 overflow-hidden">
+          <MatchSelector accountId={trackedPlayerId} matchId={matchId} setWantedMatchId={setWantedMatchId} />
+
+        </div> 
+        ):
+        ( <div className="flex-1 min-w-0 flex flex-col border-l border-r border-gray-500 overflow-hidden">
           {/* Top 50% - Centered */}
           <div className="flex-1 min-h-0 flex items-center justify-center text-lg font-bold flex-col border-b border-gray-500">
             <svg width="100" height="100" viewBox="0 0 100 100">
@@ -440,8 +453,6 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
             <div>Obj Damage: {heroStats.find((p) => p.account_id === trackedPlayerId)?.objective_damage ?? 0}</div>
             <div>rejuv?: {heroStats.find((p) => p.account_id === trackedPlayerId)?.has_rejuvenator == true ? "yes" : "No"}</div>
           </div>
-
-
           {/* Bottom 50% - Centered */}
           <div className="flex-1 min-h-0 flex items-center justify-center">
             <KDBarChart
@@ -451,9 +462,10 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
               setTrackedPlayerId={setTrackedPlayerId}
             />
           </div>
-        </div>
+        </div>)}
 
 
+        {/* MAP*/}
         <div className="w-[50%] shrink-0 h-full border-l-1 border-r-1 border-gray-500 overflow-hidden">
           <MapView >
             <MapPoints points={players} trackedPlayerId={trackedPlayerId} setTrackedPlayerId={setTrackedPlayerId} showLabels={false} />
@@ -462,14 +474,13 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
           </MapView>
         </div>
 
+
+        {/* RIGHT OF MAP*/}
         <div className="flex-1 min-w-0 flex flex-col border-l border-r border-gray-500 overflow-hidden">
           {/* Top 50% - Centered */}
           <div className="flex-1 min-h-0 flex items-center justify-center text-lg font-bold flex-col border-b border-gray-500">
             <div className="border-b border-gray-300">Interesting facts about the match</div>
-            
-
           </div>
-
           {/* Bottom 50% - Centered */}
           <div className="flex-1 min-h-0 flex items-center justify-center">
             <KDBarChart
@@ -480,9 +491,8 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
             />
           </div>
         </div>
-
-
       </div>
+
       <SoulsLineChart chartData={visibleSoulsChartData} maxTick={totalMatchTicks} maxSouls={maxTeamSouls} />
 
     </>

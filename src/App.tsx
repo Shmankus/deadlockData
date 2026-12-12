@@ -19,7 +19,7 @@ export default function MatchesCountTest() {
   const [error, setError] = useState<string | null>(null);
   const [greeting, setGreeting] = useState<string>("Unknown");
   const [deadlockID, setDeadlockID] = useState<number>(906921224);
-  const [mapType, setMapType] = useState<string>("deaths");
+  const [mapType, setMapType] = useState<string>("replay");
 
 
   // Fetch the username for the given account ID and set it as the greeting
@@ -38,18 +38,18 @@ export default function MatchesCountTest() {
       <>
         <div className="justify-center">
          
-          <div>Select A Map Type</div>
+          {/* <div>Select A Map Type</div> */}
           <div className="flex justify-center">
-            <input
+            {/* <input
               type="button"
               value="All Deaths Or Kills"
               onClick={() => { setMapType("deaths") }}
-            />
-            <input
+            /> */}
+            {/* <input
               type="button"
               value="Replay (WIP)"
               onClick={() => { setMapType("replay") }}
-            />
+            /> */}
           </div>
           {mapType == "replay" && (<ReplayMap accountId={deadlockID} />)}
           {mapType == "deaths" && (<DeathMap accountId={deadlockID} />)}
