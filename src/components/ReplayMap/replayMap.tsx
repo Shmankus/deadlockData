@@ -456,7 +456,7 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
 
         <div className="w-[50%] shrink-0 h-full border-l-1 border-r-1 border-gray-500 overflow-hidden">
           <MapView >
-            <MapPoints points={players} trackedPlayerId={trackedPlayerId} showLabels={false} />
+            <MapPoints points={players} trackedPlayerId={trackedPlayerId} setTrackedPlayerId={setTrackedPlayerId} showLabels={false} />
             <MapPoints points={troopers} lift={20} showLabels={false} />
             <MapPoints points={bosses} lift={20} />
           </MapView>

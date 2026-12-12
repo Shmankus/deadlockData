@@ -40,6 +40,7 @@ export default function MapPoints({
   lift = 40,
   defaultColor = "#ffcc00",
   trackedPlayerId,
+  setTrackedPlayerId,
   showLabels = true,
 }: {
   points: MapPoint[];
@@ -49,16 +50,12 @@ export default function MapPoints({
   lift?: number;
   defaultColor?: string;
   trackedPlayerId?: number;
+  setTrackedPlayerId?: any;
   showLabels?: boolean;
 }) {
   const mesh = useRef<InstancedMesh>(null);
   const [selectedId, setSelectedId] = useState<string | number | null>(trackedPlayerId || null);
 
-  // useState only reads trackedPlayerId on the first render, so follow later changes
-  // (e.g. clicking a hero icon on the K/D chart) here.
-  useEffect(() => {
-    if (trackedPlayerId) setSelectedId(trackedPlayerId);
-  }, [trackedPlayerId]);
 
   // InstancedMesh has a fixed capacity, and changing it means rebuilding the mesh
   // (a visible flicker). Round it up to a power of two and draw only the first
@@ -97,6 +94,7 @@ export default function MapPoints({
           e.stopPropagation(); // only the nearest point, not the ones behind it
           const i = e.instanceId;
           setSelectedId(i === undefined ? null : (points[i]?.id ?? i));
+          setTrackedPlayerId?.(i === undefined ? null : (points[i]?.id ?? i) as number);
         }}
         onPointerMissed={() => setSelectedId(null)}
         onPointerOver={() => (document.body.style.cursor = "pointer")}
