@@ -32,3 +32,22 @@ export function formatTime(totalSeconds: number) {
 
   return `${minutes}:${seconds.toString().padStart(2, '0')}`;
 }
+
+
+// gloat images
+
+export const gloatModules = import.meta.glob<{ default: string }>(
+  '../assets/gloats/*.{png,jpg,jpeg,svg,webp,gif}',
+  { eager: true }
+);
+
+// Creates a lookup map: { "filename": "resolved-url" }
+export const gloatImages: Record<string, string> = {};
+
+for (const [path, module] of Object.entries(gloatModules)) {
+  // Extracts "Abrams" from "./assets/gloats/Abrams.png"
+  const fileName = path.split('/').pop()?.replace(/\.[^/.]+$/, '');
+  if (fileName) {
+    gloatImages[fileName] = module.default;
+  }
+}

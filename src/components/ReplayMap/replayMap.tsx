@@ -21,7 +21,7 @@ import { useBossTickStats } from "./useBossTickStats";
 import { useGeneralMatchInfo, useHighestKillGame } from "./useGeneralMatchInfo";
 
 // utils
-import { mapRangeToHex, formatTime } from "../../utils/formatting";
+import { mapRangeToHex, formatTime, gloatImages } from "../../utils/formatting";
 
 const TEAM_COLORS: Record<number, string> = { 0: "#d7191c", 1: "#82dcff" };
 const TEAM_COLORS_RANGE: Record<number, string[]> = { 0: ["#ffd517", "#d7191c"], 1: ["#995aff", "#82ffc9"] };
@@ -421,12 +421,26 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
 
       {/* fixed height (same as the map) so each side column can split it 50/50 */}
       <div className="flex items-stretch h-[80vh]">
-
         <div className="flex-1 min-w-0 flex flex-col border-l border-r border-gray-500 overflow-hidden">
           {/* Top 50% - Centered */}
-          <div className="flex-1 min-h-0 flex items-center justify-center text-lg font-bold">
-            Selected Hero Stats
+          <div className="flex-1 min-h-0 flex items-center justify-center text-lg font-bold flex-col border-b border-gray-500">
+            <svg width="100" height="100" viewBox="0 0 100 100">
+              <image href={gloatImages[heroStats.find((p) => p.account_id === trackedPlayerId)?.name ?? ""]} width="100" height="100" />
+            </svg>
+            <div >~{heroStats.find((p) => p.account_id === trackedPlayerId)?.name ?? "Hero"}~</div>
+            <div className="border-b border-gray-300">Played by {heroStats.find((p) => p.account_id === trackedPlayerId)?.player_name ?? "Unknown"}:</div>
+
+            <div >
+              KDA: {heroStats.find((p) => p.account_id === trackedPlayerId)?.kills ?? 0}{" / "}
+              {heroStats.find((p) => p.account_id === trackedPlayerId)?.deaths ?? 0}{" / "}
+              {heroStats.find((p) => p.account_id === trackedPlayerId)?.assists ?? 0}
+            </div>
+            <div>Souls: {heroStats.find((p) => p.account_id === trackedPlayerId)?.gold_net_worth ?? 0}</div>
+            <div>Hero Damage: {heroStats.find((p) => p.account_id === trackedPlayerId)?.hero_damage ?? 0}</div>
+            <div>Obj Damage: {heroStats.find((p) => p.account_id === trackedPlayerId)?.objective_damage ?? 0}</div>
+            <div>rejuv?: {heroStats.find((p) => p.account_id === trackedPlayerId)?.has_rejuvenator == true ? "yes" : "No"}</div>
           </div>
+
 
           {/* Bottom 50% - Centered */}
           <div className="flex-1 min-h-0 flex items-center justify-center">
@@ -439,19 +453,21 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
           </div>
         </div>
 
-        
+
         <div className="w-[50%] shrink-0 h-full border-l-1 border-r-1 border-gray-500 overflow-hidden">
           <MapView >
-            <MapPoints points={players} trackedPlayerId={trackedPlayerId} />
-            <MapPoints points={troopers} lift={20} />
+            <MapPoints points={players} trackedPlayerId={trackedPlayerId} showLabels={false} />
+            <MapPoints points={troopers} lift={20} showLabels={false} />
             <MapPoints points={bosses} lift={20} />
           </MapView>
         </div>
 
         <div className="flex-1 min-w-0 flex flex-col border-l border-r border-gray-500 overflow-hidden">
           {/* Top 50% - Centered */}
-          <div className="flex-1 min-h-0 flex items-center justify-center text-lg font-bold">
-            Selected Hero Stats
+          <div className="flex-1 min-h-0 flex items-center justify-center text-lg font-bold flex-col border-b border-gray-500">
+            <div className="border-b border-gray-300">Interesting facts about the match</div>
+            
+
           </div>
 
           {/* Bottom 50% - Centered */}

@@ -24,6 +24,8 @@ STEAM64_BASE = 76561197960265728
 # so keep one row every N ticks (8 = 8 samples/s, 64 = 1 sample/s).
 TICK_SAMPLING = {"player_ticks": 8, "troopers": 64}
 
+TICK_SAMPLING = {"player_ticks": 1, "troopers": 1}
+
 # Replay datasets whose name clashes with a metadata table
 BOON_TABLE_NAMES = {"objectives": "objective_events", "mid_boss": "mid_boss_events"}
 # Valve deletes replays after about a month. A match saved without a replay is
