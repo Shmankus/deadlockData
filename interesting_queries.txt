@@ -27,3 +27,425 @@ LEFT JOIN hero_names h ON h.hero_id = d.hero_id
 LEFT JOIN hero_names k ON k.hero_id = d.killer_hero_id
 WHERE kt.health <= 50
 ORDER BY d.match_id, d.game_time_s;
+
+==============================================================================
+-- More queries (DuckDB). Set these first; per-account queries use getvariable('me'),
+-- per-match ones getvariable('match'). Queries on the damage / kills / urn / chat /
+-- player_ticks / player_paths tables need a match that has a replay (matches.has_replay).
+-- Wins are p.team = m.winning_team (player_match_outcome is NULL for some matches).
+==============================================================================
+SET VARIABLE me = 906921224;
+SET VARIABLE match = 150066525;
+
+
+############################## PER ACCOUNT ##############################
+
+-- Hero pool: games, win %, average K/D/A, KDA ratio and souls/min per hero
+SELECT h.name AS hero, count(*) AS games,
+       round(avg((p.team = m.winning_team)::int) * 100, 1) AS win_pct,
+       round(avg(p.kills), 1) AS k, round(avg(p.deaths), 1) AS d, round(avg(p.assists), 1) AS a,
+       round(sum(p.kills + p.assists) / greatest(sum(p.deaths), 1), 2) AS kda,
+       round(avg(p.net_worth * 60.0 / m.duration_s)) AS souls_per_min
+FROM players p
+JOIN matches m USING (match_id)
+LEFT JOIN hero_names h ON h.hero_id = p.hero_id
+WHERE p.account_id = getvariable('me')
+GROUP BY 1 HAVING count(*) >= 3
+ORDER BY games DESC;
+
+-- Teammates & opponents: win % when playing WITH someone, and my win % when playing AGAINST them
+WITH mine AS (SELECT match_id, team FROM players WHERE account_id = getvariable('me'))
+SELECT any_value(o.player_name) AS name, o.account_id,
+       count(*) FILTER (o.team = mine.team) AS games_with,
+       round(avg((o.team = m.winning_team)::int) FILTER (o.team = mine.team) * 100, 1) AS win_pct_with,
+       count(*) FILTER (o.team <> mine.team) AS games_against,
+       round(avg((mine.team = m.winning_team)::int) FILTER (o.team <> mine.team) * 100, 1) AS my_win_pct_against
+FROM mine
+JOIN players o ON o.match_id = mine.match_id AND o.account_id <> getvariable('me')
+JOIN matches m ON m.match_id = mine.match_id
+GROUP BY o.account_id
+HAVING count(*) >= 5
+ORDER BY count(*) DESC;
+
+-- Nemesis: the players who have killed me the most (and the heroes they did it on)
+SELECT any_value(p.player_name) AS killer, count(*) AS times_killed_me,
+       list(DISTINCT h.name) AS heroes_they_used
+FROM player_deaths d
+JOIN players p ON p.match_id = d.match_id AND p.account_id = d.killer_account_id
+LEFT JOIN hero_names h ON h.hero_id = d.killer_hero_id
+WHERE d.account_id = getvariable('me') AND d.killer_account_id <> d.account_id
+GROUP BY d.killer_account_id
+ORDER BY times_killed_me DESC
+LIMIT 15;
+
+-- Hero nemesis: which enemy heroes kill me the most
+SELECT h.name AS killer_hero, count(*) AS deaths,
+       count(DISTINCT d.match_id) AS games_they_killed_me_in,
+       round(count(*) / count(DISTINCT d.match_id), 2) AS deaths_per_such_game
+FROM player_deaths d
+LEFT JOIN hero_names h ON h.hero_id = d.killer_hero_id
+WHERE d.account_id = getvariable('me') AND d.killer_account_id <> d.account_id
+GROUP BY 1
+ORDER BY deaths DESC
+LIMIT 15;
+
+-- Does an early lead matter? My win % by team net worth lead at 9 / 15 / 20 minutes
+WITH lead AS (
+    SELECT s.match_id, s.time_stamp_s,
+           sum(s.net_worth) FILTER (p.team = me.team) - sum(s.net_worth) FILTER (p.team <> me.team) AS nw_lead
+    FROM player_stats s
+    JOIN players p USING (match_id, account_id)
+    JOIN players me ON me.match_id = s.match_id AND me.account_id = getvariable('me')
+    GROUP BY ALL
+)
+SELECT l.time_stamp_s // 60 AS minute,
+       CASE WHEN nw_lead < -5000 THEN '1: behind >5k'
+            WHEN nw_lead < 0     THEN '2: behind 0-5k'
+            WHEN nw_lead < 5000  THEN '3: ahead 0-5k'
+            ELSE                      '4: ahead >5k' END AS state,
+       count(*) AS games,
+       round(avg((me.team = m.winning_team)::int) * 100, 1) AS win_pct
+FROM lead l
+JOIN matches m USING (match_id)
+JOIN players me ON me.match_id = l.match_id AND me.account_id = getvariable('me')
+WHERE l.time_stamp_s IN (540, 900, 1200)
+GROUP BY ALL ORDER BY ALL;
+
+-- Comebacks and throws: games won from >10k behind, or lost from >10k ahead
+WITH lead AS (
+    SELECT s.match_id, s.time_stamp_s,
+           sum(s.net_worth) FILTER (p.team = me.team) - sum(s.net_worth) FILTER (p.team <> me.team) AS nw_lead
+    FROM player_stats s
+    JOIN players p USING (match_id, account_id)
+    JOIN players me ON me.match_id = s.match_id AND me.account_id = getvariable('me')
+    GROUP BY ALL
+)
+SELECT l.match_id, any_value(me.team = m.winning_team) AS won,
+       min(nw_lead) AS worst_deficit, max(nw_lead) AS best_lead,
+       arg_min(time_stamp_s, nw_lead) // 60 AS worst_at_min,
+       arg_max(time_stamp_s, nw_lead) // 60 AS best_at_min
+FROM lead l
+JOIN matches m USING (match_id)
+JOIN players me ON me.match_id = l.match_id AND me.account_id = getvariable('me')
+GROUP BY l.match_id
+HAVING (won AND min(nw_lead) < -10000) OR (NOT won AND max(nw_lead) > 10000)
+ORDER BY won, greatest(-worst_deficit, best_lead) DESC;
+
+-- Where do I die? Death positions bucketed into a 1000x1000 grid (map spans about -10000..10000)
+SELECT floor(d.death_pos_x / 1000)::int * 1000 AS x_bin,
+       floor(d.death_pos_y / 1000)::int * 1000 AS y_bin,
+       count(*) AS deaths,
+       round(avg(d.game_time_s) / 60, 1) AS avg_minute
+FROM player_deaths d
+WHERE d.account_id = getvariable('me')
+GROUP BY ALL
+ORDER BY deaths DESC
+LIMIT 15;
+
+-- How do I die over the game: deaths, time-to-kill, "got bursted" deaths (<1.5s) and respawn time per 5 min
+SELECT (game_time_s // 300) * 5 AS minute_bucket,
+       count(*) AS deaths,
+       round(avg(time_to_kill_s), 2) AS avg_time_to_kill_s,
+       round(quantile_cont(time_to_kill_s, 0.5), 2) AS median_ttk,
+       count(*) FILTER (time_to_kill_s < 1.5) AS got_bursted_under_1_5s,
+       round(avg(death_duration_s)) AS avg_respawn_wait_s
+FROM player_deaths
+WHERE account_id = getvariable('me')
+GROUP BY ALL ORDER BY ALL;
+
+-- Where my souls come from, per hero (final values from the last player_stats sample)
+WITH last AS (
+    SELECT * FROM player_stats
+    WHERE account_id = getvariable('me')
+    QUALIFY row_number() OVER (PARTITION BY match_id ORDER BY time_stamp_s DESC) = 1
+)
+SELECT h.name AS hero, count(*) AS games,
+       round(avg(gold_lane_creep + gold_lane_creep_orbs)) AS lane_creeps,
+       round(avg(gold_neutral_creep + gold_neutral_creep_orbs)) AS neutrals,
+       round(avg(gold_player + gold_player_orbs)) AS hero_kills,
+       round(avg(gold_boss + gold_boss_orb)) AS objectives,
+       round(avg(gold_treasure)) AS treasure,
+       round(avg(gold_death_loss)) AS lost_on_death,
+       round(avg(gold_denied)) AS denied
+FROM last LEFT JOIN hero_names h USING (hero_id)
+GROUP BY 1 HAVING count(*) >= 3 ORDER BY games DESC;
+
+-- Aim over time: accuracy and headshot % per match, with a 10-game rolling average
+WITH last AS (
+    SELECT s.*, m.start_time FROM player_stats s JOIN matches m USING (match_id)
+    WHERE account_id = getvariable('me')
+    QUALIFY row_number() OVER (PARTITION BY match_id ORDER BY time_stamp_s DESC) = 1
+)
+SELECT to_timestamp(start_time)::date AS day, match_id,
+       round(100.0 * shots_hit / nullif(shots_hit + shots_missed, 0), 1) AS accuracy_pct,
+       round(100.0 * hero_bullets_hit_crit / nullif(hero_bullets_hit, 0), 1) AS headshot_pct,
+       round(avg(100.0 * shots_hit / nullif(shots_hit + shots_missed, 0))
+             OVER (ORDER BY start_time ROWS 9 PRECEDING), 1) AS accuracy_rolling10
+FROM last ORDER BY start_time;
+
+-- My items: how often I buy each one, average buy minute, win % when bought, how often I sell it
+SELECT i.name AS item, count(*) AS times_bought,
+       round(avg(pi.game_time_s) / 60, 1) AS avg_buy_minute,
+       round(avg((p.team = m.winning_team)::int) * 100, 1) AS win_pct_when_bought,
+       count(*) FILTER (pi.sold_time_s > 0) AS times_sold
+FROM player_items pi
+JOIN players p USING (match_id, account_id)
+JOIN matches m USING (match_id)
+JOIN ability_names i ON i.ability_id = pi.item_id
+WHERE pi.account_id = getvariable('me') AND i.name LIKE 'upgrade_%'
+GROUP BY 1 HAVING count(*) >= 5
+ORDER BY times_bought DESC;
+
+-- Rank progress per ranked game
+SELECT to_timestamp(m.start_time)::date AS day, p.match_id, h.name AS hero,
+       (p.team = m.winning_team) AS won,
+       p.rank, p.player_rank_data_initial_display_rank AS display_rank,
+       p.player_rank_data_initial_flat_progress AS progress_before,
+       p.player_rank_data_final_flat_progress AS progress_after,
+       p.player_rank_data_final_flat_progress - p.player_rank_data_initial_flat_progress AS change
+FROM players p JOIN matches m USING (match_id)
+LEFT JOIN hero_names h ON h.hero_id = p.hero_id
+WHERE p.account_id = getvariable('me') AND p.player_rank_data_final_flat_progress IS NOT NULL
+ORDER BY m.start_time;
+
+-- Longest win / loss streaks
+WITH ordered AS (
+    SELECT p.match_id, m.start_time, (p.team = m.winning_team) AS won
+    FROM players p JOIN matches m USING (match_id)
+    WHERE p.account_id = getvariable('me')
+)
+SELECT won, count(*) AS streak_len,
+       to_timestamp(min(start_time)) AS from_ts, to_timestamp(max(start_time)) AS to_ts
+FROM (SELECT *, row_number() OVER (ORDER BY start_time)
+              - row_number() OVER (PARTITION BY won ORDER BY start_time) AS grp FROM ordered)
+GROUP BY won, grp
+ORDER BY streak_len DESC
+LIMIT 10;
+
+-- Win % and KDA by hour of day I started the game (local time)
+SELECT extract(hour FROM to_timestamp(m.start_time)) AS hour_of_day,
+       count(*) AS games,
+       round(avg((p.team = m.winning_team)::int) * 100, 1) AS win_pct,
+       round(sum(p.kills + p.assists) / greatest(sum(p.deaths), 1), 2) AS kda
+FROM players p JOIN matches m USING (match_id)
+WHERE p.account_id = getvariable('me')
+GROUP BY ALL ORDER BY ALL;
+
+-- Enemy heroes I lose to most (my win % when they are on the other team, min 10 games)
+SELECT h.name AS hero, count(*) AS games,
+       round(avg((m.winning_team = p.team)::int) * 100, 1) AS my_win_pct_against
+FROM players me
+JOIN players p ON p.match_id = me.match_id AND p.team <> me.team
+JOIN matches m ON m.match_id = me.match_id
+LEFT JOIN hero_names h ON h.hero_id = p.hero_id
+WHERE me.account_id = getvariable('me')
+GROUP BY 1 HAVING count(*) >= 10
+ORDER BY my_win_pct_against;
+
+
+############################## PER GAME / ACROSS GAMES ##############################
+
+-- First blood of every match (replay matches only)
+SELECT k.match_id,
+       printf('%d:%02d', (k.tick - m.game_start_tick) // 64 // 60, (k.tick - m.game_start_tick) // 64 % 60) AS time,
+       a.name AS killer, v.name AS victim
+FROM kills k
+JOIN matches m USING (match_id)
+LEFT JOIN hero_names a ON a.hero_id = k.attacker_hero_id
+LEFT JOIN hero_names v ON v.hero_id = k.victim_hero_id
+WHERE k.attacker_hero_id <> k.victim_hero_id AND k.attacker_hero_id <> 0
+  AND k.tick >= m.game_start_tick
+QUALIFY row_number() OVER (PARTITION BY k.match_id ORDER BY k.tick) = 1
+ORDER BY k.tick - m.game_start_tick;
+
+-- Multi-kills: a hero getting 3+ kills with no more than 10s between them (replay matches only)
+WITH k AS (
+    SELECT *, tick - lag(tick) OVER (PARTITION BY match_id, attacker_hero_id ORDER BY tick) AS gap
+    FROM kills WHERE attacker_hero_id <> victim_hero_id AND attacker_hero_id <> 0
+), chains AS (
+    SELECT *, sum(CASE WHEN gap IS NULL OR gap > 10 * 64 THEN 1 ELSE 0 END)
+                  OVER (PARTITION BY match_id, attacker_hero_id ORDER BY tick) AS chain_id
+    FROM k
+)
+SELECT c.match_id, a.name AS hero, count(*) AS kills_in_chain,
+       printf('%d:%02d', (min(c.tick) - m.game_start_tick) // 64 // 60, (min(c.tick) - m.game_start_tick) // 64 % 60) AS started_at,
+       list(v.name ORDER BY c.tick) AS victims
+FROM chains c
+JOIN matches m USING (match_id)
+LEFT JOIN hero_names a ON a.hero_id = c.attacker_hero_id
+LEFT JOIN hero_names v ON v.hero_id = c.victim_hero_id
+GROUP BY c.match_id, a.name, c.chain_id, m.game_start_tick
+HAVING count(*) >= 3
+ORDER BY kills_in_chain DESC, c.match_id
+LIMIT 20;
+
+-- Biggest single hits on heroes across all replays (Lady Geist Soul Exchange tends to top this; add AND n.name <> 'ability_health_swap' to skip it)
+SELECT d.match_id, a.name AS attacker, v.name AS victim, n.name AS source,
+       d.damage, d.crit_damage > 0 AS crit,
+       printf('%d:%02d', (d.tick - m.game_start_tick) // 64 // 60, (d.tick - m.game_start_tick) // 64 % 60) AS time
+FROM damage d
+JOIN matches m USING (match_id)
+LEFT JOIN hero_names a ON a.hero_id = d.attacker_hero_id
+LEFT JOIN hero_names v ON v.hero_id = d.victim_hero_id
+LEFT JOIN ability_names n ON n.ability_id = d.ability_id
+WHERE d.attacker_hero_id > 0 AND d.victim_hero_id > 0 AND d.attacker_hero_id <> d.victim_hero_id
+ORDER BY d.damage DESC
+LIMIT 20;
+
+-- Death recap: who did damage to each victim in the 5s before they died (one match)
+WITH deaths AS (
+    SELECT match_id, victim_hero_id, tick FROM kills
+    WHERE match_id = getvariable('match')
+)
+SELECT de.tick, v.name AS victim, a.name AS attacker,
+       sum(d.damage) AS dmg, count(*) AS hits
+FROM deaths de
+JOIN damage d ON d.match_id = de.match_id AND d.victim_hero_id = de.victim_hero_id
+             AND d.tick BETWEEN de.tick - 5 * 64 AND de.tick
+LEFT JOIN hero_names v ON v.hero_id = de.victim_hero_id
+LEFT JOIN hero_names a ON a.hero_id = d.attacker_hero_id
+WHERE d.attacker_hero_id > 0 AND d.attacker_hero_id <> d.victim_hero_id
+GROUP BY ALL
+ORDER BY de.tick, dmg DESC;
+
+-- Damage matrix: who damaged whom most over a whole match
+SELECT any_value(p.player_name) AS dealer, h.name AS dealer_hero,
+       any_value(t.player_name) AS target, th.name AS target_hero,
+       sum(dm.damage) AS total_damage
+FROM damage_matrix dm
+JOIN players p ON p.match_id = dm.match_id AND p.player_slot = dm.dealer_player_slot
+JOIN players t ON t.match_id = dm.match_id AND t.player_slot = dm.target_player_slot
+LEFT JOIN hero_names h ON h.hero_id = dm.dealer_hero_id
+LEFT JOIN hero_names th ON th.hero_id = dm.target_hero_id
+WHERE dm.match_id = getvariable('match')
+  AND dm.sample_time_s = (SELECT max(sample_time_s) FROM damage_matrix WHERE match_id = getvariable('match'))
+GROUP BY ALL
+ORDER BY total_damage DESC
+LIMIT 20;
+
+-- Time budget per player in one match: % dead, % in shop, % in base, % alive under 25% HP
+WITH t AS (
+    SELECT pt.match_id, pt.steam_id, pt.hero_id,
+           count(*) AS samples,
+           count(*) FILTER (NOT pt.is_alive) AS dead,
+           count(*) FILTER (pt.in_item_shop) AS shop,
+           count(*) FILTER (pt.in_regen_zone) AS fountain,
+           count(*) FILTER (pt.is_alive AND pt.health < 0.25 * pt.max_health) AS low_hp
+    FROM player_ticks pt
+    WHERE pt.match_id = getvariable('match')
+    GROUP BY ALL
+)
+SELECT p.player_name, h.name AS hero,
+       round(100.0 * dead / samples, 1) AS pct_dead,
+       round(100.0 * shop / samples, 1) AS pct_in_shop,
+       round(100.0 * fountain / samples, 1) AS pct_in_base,
+       round(100.0 * low_hp / samples, 1) AS pct_alive_below_25hp
+FROM t
+JOIN players p ON p.match_id = t.match_id AND p.steam_id = t.steam_id
+LEFT JOIN hero_names h ON h.hero_id = t.hero_id
+ORDER BY pct_dead DESC;
+
+-- Distance travelled per player in one match (steps over 2000 units, i.e. teleports/respawns, ignored)
+WITH pos AS (
+    SELECT match_id, account_id, hero_id, time_s, x, y,
+           sqrt(power(x - lag(x) OVER w, 2) + power(y - lag(y) OVER w, 2)) AS step
+    FROM player_paths
+    WHERE match_id = getvariable('match')
+    WINDOW w AS (PARTITION BY account_id ORDER BY time_s)
+)
+SELECT p.player_name, h.name AS hero,
+       round(sum(step) FILTER (step < 2000)) AS distance_units,
+       round(sum(step) FILTER (step < 2000) / (max(time_s) / 60)) AS units_per_min
+FROM pos
+JOIN players p USING (match_id, account_id)
+LEFT JOIN hero_names h ON h.hero_id = pos.hero_id
+GROUP BY ALL ORDER BY distance_units DESC;
+
+-- Urn runs: who picks up the urn, how often they deliver it vs drop it, and how long delivery takes
+WITH ev AS (
+    SELECT match_id, tick, event, hero_id, team_num,
+           lead(event) OVER (PARTITION BY match_id ORDER BY tick) AS next_event,
+           lead(tick)  OVER (PARTITION BY match_id ORDER BY tick) AS next_tick
+    FROM urn
+    WHERE event IN ('picked_up', 'dropped', 'returned')
+)
+SELECT h.name AS carrier, count(*) AS pickups,
+       count(*) FILTER (next_event = 'returned') AS delivered,
+       count(*) FILTER (next_event = 'dropped') AS dropped,
+       round(avg(next_tick - tick) FILTER (next_event = 'returned') / 64, 1) AS avg_delivery_s
+FROM ev LEFT JOIN hero_names h USING (hero_id)
+WHERE event = 'picked_up'
+GROUP BY 1 ORDER BY pickups DESC;
+
+-- How much does the first Mid Boss matter? Win % of the team that claimed it
+WITH first_boss AS (
+    SELECT match_id, team_claimed FROM mid_boss_summary
+    QUALIFY row_number() OVER (PARTITION BY match_id ORDER BY destroyed_time_s) = 1
+)
+SELECT count(*) AS matches,
+       round(avg((f.team_claimed = m.winning_team)::int) * 100, 1) AS first_midboss_team_win_pct
+FROM first_boss f JOIN matches m USING (match_id);
+
+-- First objective (guardian) destroyed: how often its owner goes on to lose the game
+WITH first_obj AS (
+    SELECT match_id, team, destroyed_time_s FROM objective_summary
+    WHERE destroyed_time_s > 0
+    QUALIFY row_number() OVER (PARTITION BY match_id ORDER BY destroyed_time_s) = 1
+)
+SELECT count(*) AS matches,
+       round(avg((f.team <> m.winning_team)::int) * 100, 1) AS team_that_lost_first_objective_lost_game_pct,
+       round(avg(f.destroyed_time_s) / 60, 1) AS avg_first_objective_min
+FROM first_obj f JOIN matches m USING (match_id);
+
+-- Chat log of one match, grouped by hero
+SELECT h.name AS hero, c.chat_type, count(*) AS messages,
+       list(c.text ORDER BY c.tick)[1:8] AS sample
+FROM chat c LEFT JOIN hero_names h USING (hero_id)
+WHERE c.match_id = getvariable('match')
+GROUP BY ALL ORDER BY messages DESC;
+
+-- Most common chat messages across all games
+SELECT lower(trim(text)) AS msg, count(*) AS n
+FROM chat GROUP BY 1 ORDER BY n DESC LIMIT 25;
+
+-- Clutch escapes: times each hero dropped below 10% HP and was still alive 10s later (one match)
+WITH lowhp AS (
+    SELECT match_id, steam_id, hero_id, tick, health, max_health,
+           lag(health < 0.1 * max_health) OVER w AS was_low
+    FROM player_ticks
+    WHERE is_alive AND match_id = getvariable('match')
+    WINDOW w AS (PARTITION BY steam_id ORDER BY tick)
+), entries AS (
+    SELECT * FROM lowhp WHERE health < 0.1 * max_health AND NOT coalesce(was_low, false)
+)
+SELECT h.name AS hero, count(*) AS times_below_10pct,
+       count(*) FILTER (NOT EXISTS (
+           SELECT 1 FROM player_ticks d
+           WHERE d.match_id = e.match_id AND d.steam_id = e.steam_id
+             AND NOT d.is_alive AND d.tick BETWEEN e.tick AND e.tick + 10 * 64)) AS survived_10s
+FROM entries e LEFT JOIN hero_names h USING (hero_id)
+GROUP BY 1 ORDER BY times_below_10pct DESC;
+
+-- All heroes in the DB: headshot %, accuracy, hero damage/min, healing (min 20 games)
+WITH last AS (
+    SELECT * FROM player_stats
+    QUALIFY row_number() OVER (PARTITION BY match_id, account_id ORDER BY time_stamp_s DESC) = 1
+)
+SELECT h.name AS hero, count(*) AS games,
+       round(avg(100.0 * hero_bullets_hit_crit / nullif(hero_bullets_hit, 0)), 1) AS headshot_pct,
+       round(avg(100.0 * shots_hit / nullif(shots_hit + shots_missed, 0)), 1) AS accuracy_pct,
+       round(avg(player_damage * 60.0 / m.duration_s)) AS hero_dmg_per_min,
+       round(avg(player_healing + teammate_healing)) AS healing
+FROM last JOIN matches m USING (match_id) LEFT JOIN hero_names h USING (hero_id)
+GROUP BY 1 HAVING count(*) >= 20
+ORDER BY hero_dmg_per_min DESC;
+
+-- Melee: who landed the most melee damage on heroes in one match (light vs heavy)
+SELECT d.match_id, a.name AS attacker, v.name AS victim, d.melee_type,
+       count(*) AS hits, sum(d.damage) AS dmg
+FROM damage d
+LEFT JOIN hero_names a ON a.hero_id = d.attacker_hero_id
+LEFT JOIN hero_names v ON v.hero_id = d.victim_hero_id
+WHERE d.is_melee AND d.attacker_hero_id > 0 AND d.victim_hero_id > 0
+  AND d.match_id = getvariable('match')
+GROUP BY ALL ORDER BY dmg DESC LIMIT 15;
