@@ -28,7 +28,7 @@ function SoulsLineChart({ chartData, maxTick, maxSouls }: { chartData: SoulsData
     return (
         <div style={{ width: "100%", height: "400px" }}>
             <Typed.LineChart
-                style={{ width: "100%", height: "100%", maxHeight: "70vh", aspectRatio: 1.618 }}
+                style={{ width: "100%", height: "100%"}}
                 responsive
                 data={chartData}
                 margin={{

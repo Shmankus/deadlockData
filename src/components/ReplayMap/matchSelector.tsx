@@ -219,7 +219,7 @@ function MatchSelector({
     const [endDateStr, setEndDateStr] = useState<string>("");
 
     // Order by 
-    const [orderBy, setOrderBy] = useState<string>("date");
+    const [orderBy, setOrderBy] = useState<string>("kills");
     const [ascDesc, setAscDesc] = useState<string>("DESC");
 
     // played by this character
