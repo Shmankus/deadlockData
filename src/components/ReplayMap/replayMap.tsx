@@ -433,7 +433,7 @@ export default function ReplayMap({ accountId, allHeroNames }: { accountId: numb
         {selectingMatch ?
           (
             <div className="flex-1  min-w-0 flex flex-col border-l border-r border-gray-500">
-              <MatchSelector accountId={trackedPlayerId} setWantedMatchId={setWantedMatchId} selectedMatchId={matchId} allHeroNames={allHeroNames} />
+              <MatchSelector accountId={accountId} setWantedMatchId={setWantedMatchId} selectedMatchId={matchId} allHeroNames={allHeroNames} />
             </div>
           ) :
           (<div className="flex-1 min-w-0 flex flex-col border-l border-r border-gray-500 overflow-hidden">

@@ -27,11 +27,11 @@ const MatchCard = memo(function MatchCard({
         >
             <div className="grid grid-cols-3 h-full">
                 {/* Changed to items-center justify-start to align image to left and center vertically */}
-                <div className="size-full flex items-center justify-start">
+                <div className="flex justify-start">
                     <img
                         src={gloatImages[match.playedCharacter]}
                         alt={match.playedCharacter}
-                        className="h-full object-contain"
+                        className=" w-auto h-auto object-cover"
                     />
                 </div>
 
@@ -46,12 +46,12 @@ const MatchCard = memo(function MatchCard({
                     </div>
                     <div className="text-white font-bold">Kills: {match.kills}</div>
                     <div className="text-white font-bold">Deaths: {match.deaths}</div>
-                    <div className="text-white font-bold">Won?: {match.didWin ? "Yes" : "No"}</div>
-
                 </div>
-                <div>
+                <div className="flex items-center justify-end pr-4">
 
+                    <div className="text-white font-bold">{match.didWin ? "Win" : "Loss"}</div>
                 </div>
+
             </div>
         </div>
     );
@@ -99,7 +99,7 @@ function FilterCard({
     return (
         <>
             <div className="border-b-1 border-t-1">
-                <div className="text-white font-bold mb-2">Filter by Date Range</div>
+                <div className="text-white font-bold mb-2">Date Range</div>
 
                 <div className="flex flex-col sm:flex-row gap-4 items-center justify-center">
                     <div className="flex items-center gap-2">
@@ -160,16 +160,16 @@ function FilterCard({
                     className=""
                 >
 
-                     <option value={undefined}> None</option>
-                    {allHeroNames.map((allHeroNames) =>(
-                        
-                    <option key={allHeroNames} value={allHeroNames}> {allHeroNames}</option>
-                    
-                    
+                    <option value={undefined}> None</option>
+                    {allHeroNames.map((allHeroNames) => (
+
+                        <option key={allHeroNames} value={allHeroNames}> {allHeroNames}</option>
+
+
                     ))}
 
-                    
-                    
+
+
                 </select>
 
 
@@ -291,7 +291,7 @@ function MatchSelector({
         setEndDateStr("");
         setOrderBy("date");
         setAscDesc("DESC");
-        setPlayedBy("None");   
+        setPlayedBy("None");
 
     };
 
