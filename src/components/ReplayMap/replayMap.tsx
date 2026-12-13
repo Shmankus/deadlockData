@@ -345,8 +345,8 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
   const [trackedPlayerId, setTrackedPlayerId] = useState<number>(accountId);
 
   return (
-    <>
-      <section className="bg-[#0b0d12]">
+    <div className="h-full min-h-0 flex flex-col">
+      <section className="bg-[#0b0d12] shrink-0">
         <div className="grid grid-cols-3 gap-4">
           <div>
             Hidden King Stats
@@ -426,10 +426,10 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
       </section>
 
       {/* LEFT OF MAP*/}
-      <div className="flex h-full">
+      <div className="flex flex-1 min-h-0">
         {selectingMatch ?
         (
-        <div className="flex-1 h-full min-w-0 flex flex-col border-l border-r border-gray-500 overflow-hidden">
+        <div className="flex-1  min-w-0 flex flex-col border-l border-r border-gray-500">
           <MatchSelector accountId={trackedPlayerId} matchId={matchId} setWantedMatchId={setWantedMatchId} />
 
         </div> 
@@ -493,8 +493,8 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
         </div>
       </div>
 
-      <SoulsLineChart chartData={visibleSoulsChartData} maxTick={totalMatchTicks} maxSouls={maxTeamSouls} />
+      {/* <SoulsLineChart chartData={visibleSoulsChartData} maxTick={totalMatchTicks} maxSouls={maxTeamSouls} /> */}
 
-    </>
+    </div>
   );
 }

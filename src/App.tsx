@@ -35,40 +35,26 @@ export default function MatchesCountTest() {
 
   function Main() {
     return (
-      <>
-        <div className="justify-center">
+      <div className="h-full min-h-0">
          
-          {/* <div>Select A Map Type</div> */}
-          <div className="flex justify-center">
-            {/* <input
-              type="button"
-              value="All Deaths Or Kills"
-              onClick={() => { setMapType("deaths") }}
-            /> */}
-            {/* <input
-              type="button"
-              value="Replay (WIP)"
-              onClick={() => { setMapType("replay") }}
-            /> */}
-          </div>
-          {mapType == "replay" && (<ReplayMap accountId={deadlockID} />)}
-          {mapType == "deaths" && (<DeathMap accountId={deadlockID} />)}
-          <h1></h1>
-        </div>
-      </>
+        {mapType == "replay" && (<ReplayMap accountId={deadlockID} />)}
+        {mapType == "deaths" && (<DeathMap accountId={deadlockID} />)}
+      </div>
     );
   }
 
   return (
-    <>
-      <BrowserRouter>
+    <BrowserRouter>
+      <div className="h-dvh flex flex-col overflow-hidden">
         <Navbar userName={greeting} setDeadlockID={setDeadlockID} deadlockID={deadlockID} />
-        <Routes>
-          <Route path="/" element={<Main />} />
-          <Route path="/settings" element={<Settings />} />
-          <Route path="/about" element={<About />} />
-        </Routes>
-      </BrowserRouter>
-    </>
+        <main className="flex-1 min-h-0">
+          <Routes>
+            <Route path="/" element={<Main />} />
+            <Route path="/settings" element={<Settings />} />
+            <Route path="/about" element={<About />} />
+          </Routes>
+        </main>
+      </div>
+    </BrowserRouter>
   );
 }
