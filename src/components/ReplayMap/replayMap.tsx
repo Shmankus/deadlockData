@@ -80,7 +80,7 @@ function trooperPoint(t: TrooperRow): MapPoint {
 export default function ReplayMap({ accountId, allHeroNames }: { accountId: number, allHeroNames: string[] }) {
 
   // UI toggles
-  const [selectingMatch, setSelectingMatch] = useState<boolean>(true);
+  const [selectingMatch, setSelectingMatch] = useState<boolean>(false);
 
 
 
@@ -355,136 +355,150 @@ export default function ReplayMap({ accountId, allHeroNames }: { accountId: numb
   const [trackedPlayerId, setTrackedPlayerId] = useState<number>(accountId);
 
   return (
-    <div className="h-full min-h-0 flex flex-col">
-      <section className="bg-[#0b0d12] shrink-0">
-        <div className="grid grid-cols-3 gap-4">
-          <div>
-            Hidden King Stats
-            <div>Souls: {souls0}</div>
-            <div>kills: {kills0}</div>
+    <div className="flex flex-row h-screen">
+
+      {/* LEFT OF MAP*/}
+      <div className="flex-1 min-w-0 border-l border-r border-gray-500 flex flex-col h-full"> {/* Added flex-col and h-full */}
+        <div className="border-b-1 h-1/12" >
+
+          <div className="flex  items-center w-full">
+
+            <div className="flex-1 text-center"> Hidden King Stats</div>
+
           </div>
-          <div>
+          <div>Souls: {souls0}</div>
+          <div>kills: {kills0}</div>
+        </div>
+        {selectingMatch ?
+          (
+            <div >
+              <MatchSelector accountId={accountId} setWantedMatchId={setWantedMatchId} selectedMatchId={matchId} allHeroNames={allHeroNames} />
+            </div>
+          ) :
+          (
+            <>
+
+              <div className="flex flex-col flex-1 min-h-0">
+                {/* Top 50% - Centered */}
+                <div className="flex-1 min-h-0 flex items-center justify-center text-lg font-bold flex-col border-b border-gray-500">
+                  <svg width="100" height="100" viewBox="0 0 100 100">
+                    <image href={gloatImages[heroStats.find((p) => p.account_id === trackedPlayerId)?.name ?? ""]} width="100" height="100" />
+                  </svg>
+                  <div >~{heroStats.find((p) => p.account_id === trackedPlayerId)?.name ?? "Hero"}~</div>
+                  <div className="border-b border-gray-300">Played by {heroStats.find((p) => p.account_id === trackedPlayerId)?.player_name ?? "Unknown"}:</div>
+                  <div >
+                    KDA: {heroStats.find((p) => p.account_id === trackedPlayerId)?.kills ?? 0}{" / "}
+                    {heroStats.find((p) => p.account_id === trackedPlayerId)?.deaths ?? 0}{" / "}
+                    {heroStats.find((p) => p.account_id === trackedPlayerId)?.assists ?? 0}
+                  </div>
+                  <div>Souls: {heroStats.find((p) => p.account_id === trackedPlayerId)?.gold_net_worth ?? 0}</div>
+                  <div>Hero Damage: {heroStats.find((p) => p.account_id === trackedPlayerId)?.hero_damage ?? 0}</div>
+                  <div>Obj Damage: {heroStats.find((p) => p.account_id === trackedPlayerId)?.objective_damage ?? 0}</div>
+                  <div>rejuv?: {heroStats.find((p) => p.account_id === trackedPlayerId)?.has_rejuvenator == true ? "yes" : "No"}</div>
+                </div>
+                {/* Bottom 50% - Centered */}
+                <div className="flex-1 min-h-0 items-center justify-center"> {/* Removed h-full, let flex-1 handle it */}
+                  <KDBarChart
+                    allHeroStats={heroStats.slice(0, 6)}
+                    maxKillsDeaths={maxKillsDeaths}
+                    orientation="right"
+                    setTrackedPlayerId={setTrackedPlayerId}
+                  />
+                </div>
+              </div>
+            </>
+          )}
+      </div>
+
+
+      {/* MAP*/}
+      <div className="w-[50%] shrink-0 h-full border-l-1 border-r-1 border-gray-500 overflow-hidden">
+        <div className="flex flex-1 flex-col items-center border-b-1 h-1/12">
+          <div className="grid grid-cols-3 items-center w-full">
             <input
               type="button"
               value="Find More Matches"
-              onClick={() => { setSelectingMatch((p) => !p) }}
+              onClick={() => { setSelectingMatch((p) => !p); }}
+              className="justify-self-start"
             />
-            <div className="flex justify-center">
+            <div className="flex justify-self-center">
               <input
                 type="button"
                 value="<<<"
-                onClick={() => { setReplaySpeed(prev => Math.max(.5, prev - .5)) }}
+                onClick={() => { setReplaySpeed(prev => Math.max(0.5, prev - 0.5)); }}
               />
               <input
                 type="button"
-                value={!replayPlaying ? "||" : (replaySpeed) + "x"}
+                value={!replayPlaying ? "||" : `${replaySpeed}x`}
                 onClick={() => setReplayPlaying((p) => !p)}
               />
               <input
                 type="button"
                 value=">>>"
-                onClick={() => { setReplaySpeed(prev => Math.min(50, prev + .5)) }}
+                onClick={() => { setReplaySpeed(prev => Math.min(50, prev + 0.5)); }}
               />
             </div>
-            <div>{formatTime(frameTick / 64)} / {formatTime(totalMatchTicks / 64)}</div>
-            <Slider
-              min={0}
-              max={totalFrames}
-              value={currFrame}
-              onChange={(_, newValue) => setcurrFrame(newValue as number)}
-              marks={marks}
-              valueLabelDisplay="auto"
-              valueLabelFormat={(val) => new Date(val).toLocaleTimeString()}
-              sx={{
-                // Unselected mark dots (on the inactive rail)
-                '& .MuiSlider-mark': {
-                  backgroundColor: '#9e9e9e',
-                  height: 8,
-                  width: 2,
-                },
-                // Active mark dots (on the filled track)
-                '& .MuiSlider-markActive': {
-                  backgroundColor: '#ffffff',
-                  opacity: 1,
-                },
-                // Mark text labels
-                '& .MuiSlider-markLabel': {
-                  color: '#757575',
-                },
-                // Active mark text labels (marks <= current slider value)
-                '& .MuiSlider-markLabelActive': {
-                  color: '#d21919',
-                  fontWeight: 'bold',
-                },
-              }}
-            />
           </div>
-
-          <div>Archmother Stats
-            <div>Souls: {souls1}</div>
-            <div>kills: {kills1}</div>
-          </div>
+          <div>{formatTime(frameTick / 64)} / {formatTime(totalMatchTicks / 64)}</div>
+          <Slider
+            min={0}
+            max={totalFrames}
+            value={currFrame}
+            onChange={(_, newValue) => setcurrFrame(newValue as number)}
+            marks={marks}
+            valueLabelDisplay="auto"
+            valueLabelFormat={(val) => new Date(val).toLocaleTimeString()}
+            sx={{
+              // Unselected mark dots (on the inactive rail)
+              '& .MuiSlider-mark': {
+                backgroundColor: '#9e9e9e',
+                height: 8,
+                width: 2,
+              },
+              // Active mark dots (on the filled track)
+              '& .MuiSlider-markActive': {
+                backgroundColor: '#ffffff',
+                opacity: 1,
+              },
+              // Mark text labels
+              '& .MuiSlider-markLabel': {
+                color: '#757575',
+              },
+              // Active mark text labels (marks <= current slider value)
+              '& .MuiSlider-markLabelActive': {
+                color: '#d21919',
+                fontWeight: 'bold',
+              },
+            }}
+          />
         </div>
-        {error && <pre>Error: {error}</pre>}
-      </section>
 
-      {/* LEFT OF MAP*/}
-      <div className="flex flex-1 min-h-0">
-        {selectingMatch ?
-          (
-            <div className="flex-1  min-w-0 flex flex-col border-l border-r border-gray-500">
-              <MatchSelector accountId={accountId} setWantedMatchId={setWantedMatchId} selectedMatchId={matchId} allHeroNames={allHeroNames} />
-            </div>
-          ) :
-          (<div className="flex-1 min-w-0 flex flex-col border-l border-r border-gray-500 overflow-hidden">
-            {/* Top 50% - Centered */}
-            <div className="flex-1 min-h-0 flex items-center justify-center text-lg font-bold flex-col border-b border-gray-500">
-              <svg width="100" height="100" viewBox="0 0 100 100">
-                <image href={gloatImages[heroStats.find((p) => p.account_id === trackedPlayerId)?.name ?? ""]} width="100" height="100" />
-              </svg>
-              <div >~{heroStats.find((p) => p.account_id === trackedPlayerId)?.name ?? "Hero"}~</div>
-              <div className="border-b border-gray-300">Played by {heroStats.find((p) => p.account_id === trackedPlayerId)?.player_name ?? "Unknown"}:</div>
-
-              <div >
-                KDA: {heroStats.find((p) => p.account_id === trackedPlayerId)?.kills ?? 0}{" / "}
-                {heroStats.find((p) => p.account_id === trackedPlayerId)?.deaths ?? 0}{" / "}
-                {heroStats.find((p) => p.account_id === trackedPlayerId)?.assists ?? 0}
-              </div>
-              <div>Souls: {heroStats.find((p) => p.account_id === trackedPlayerId)?.gold_net_worth ?? 0}</div>
-              <div>Hero Damage: {heroStats.find((p) => p.account_id === trackedPlayerId)?.hero_damage ?? 0}</div>
-              <div>Obj Damage: {heroStats.find((p) => p.account_id === trackedPlayerId)?.objective_damage ?? 0}</div>
-              <div>rejuv?: {heroStats.find((p) => p.account_id === trackedPlayerId)?.has_rejuvenator == true ? "yes" : "No"}</div>
-            </div>
-            {/* Bottom 50% - Centered */}
-            <div className="flex-1 min-h-0 flex items-center justify-center">
-              <KDBarChart
-                allHeroStats={heroStats.slice(0, 6)}
-                maxKillsDeaths={maxKillsDeaths}
-                orientation="right"
-                setTrackedPlayerId={setTrackedPlayerId}
-              />
-            </div>
-          </div>)}
-
-
-        {/* MAP*/}
-        <div className="w-[50%] shrink-0 h-full border-l-1 border-r-1 border-gray-500 overflow-hidden">
+        <div className="flex flex-1 flex-col items-center h-full">
           <MapView >
             <MapPoints points={players} trackedPlayerId={trackedPlayerId} setTrackedPlayerId={setTrackedPlayerId} showLabels={false} />
             <MapPoints points={troopers} lift={20} showLabels={false} />
             <MapPoints points={bosses} lift={20} />
           </MapView>
         </div>
+      </div>
 
 
-        {/* RIGHT OF MAP*/}
-        <div className="flex-1 min-w-0 flex flex-col border-l border-r border-gray-500 overflow-hidden">
+      {/* RIGHT OF MAP*/}
+      <div className="flex-1 min-w-0 flex flex-col border-l border-r border-gray-500 overflow-hidden h-full">
+        <div className="border-b-1 h-1/12" >
+          Archmother Stats
+          <div>Souls: {souls1}</div>
+          <div>kills: {kills1}</div>
+        </div>
+        <div className="flex flex-col flex-1 min-h-0">
           {/* Top 50% - Centered */}
           <div className="flex-1 min-h-0 flex items-center justify-center text-lg font-bold flex-col border-b border-gray-500">
-            <div className="border-b border-gray-300">Interesting facts about the match</div>
+            <div className="border-b border-gray-300">
+              <SoulsLineChart chartData={visibleSoulsChartData} maxTick={totalMatchTicks} maxSouls={maxTeamSouls} />
+            </div>
           </div>
           {/* Bottom 50% - Centered */}
-          <div className="flex-1 min-h-0 flex items-center justify-center">
+          <div className="flex-1 min-h-0 items-center justify-center ">
             <KDBarChart
               allHeroStats={heroStats.slice(6, 12)}
               maxKillsDeaths={maxKillsDeaths}
@@ -495,7 +509,9 @@ export default function ReplayMap({ accountId, allHeroNames }: { accountId: numb
         </div>
       </div>
 
-      {/* <SoulsLineChart chartData={visibleSoulsChartData} maxTick={totalMatchTicks} maxSouls={maxTeamSouls} /> */}
+
+
+
 
     </div>
   );

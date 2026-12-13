@@ -34,17 +34,14 @@ function DeadlockMap({ opacity }: { opacity: number }) {
 useGLTF.preload(MAP_URL);
 
 export default function MapView({
-  height = "80vh",
   children,
 }: {
-  height?: string;
-  /** Extra scene content (e.g. death markers), placed in scene coordinates. */
   children?: ReactNode;
 }) {
   const [opacity, setOpacity] = useState(0.02);
 
   return (
-    <div style={{ position: "relative", width: "100%", height: "100%" }}>
+    <div style={{ width: "100%", height: "100%" }}>
       <Canvas
         frameloop="demand"
         // The map is ~24,500 units across and ~10,000 tall.
@@ -59,22 +56,6 @@ export default function MapView({
         </Suspense>
         <OrbitControls makeDefault target={[0, 0, 0]} maxDistance={50000} />
       </Canvas>
-
-      {/* <label
-        style={{
-          position: "absolute", top: 8, left: 8, padding: "4px 8px",
-          color: "#ddd", background: "rgba(0,0,0,0.5)", borderRadius: 4, fontSize: 13,
-        }}
-      >
-        Map opacity{" "}
-        <input
-          type="range" min={0.02} max={1} step={0.01} value={opacity}
-          onChange={(e) => setOpacity(Number(e.target.value))}
-        />
-
-
-
-      </label> */}
 
       {/* Download progress bar while the .glb loads */}
       <Loader />
