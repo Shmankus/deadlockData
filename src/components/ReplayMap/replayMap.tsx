@@ -9,6 +9,7 @@ import SoulsLineChart from ".././soulsLineChart";
 import Slider from '@mui/material/Slider';
 import MapPoints, { type MapPoint } from ".././MapPoints";
 import MapView from ".././MapView";
+import MatchSelector from "./matchSelector";
 
 //types 
 import * as C from "./replayConstants";
@@ -74,7 +75,17 @@ function trooperPoint(t: TrooperRow): MapPoint {
 }
 
 
-export default function ReplayMap({ accountId }: { accountId: number }) {
+
+
+export default function ReplayMap({ accountId, allHeroNames }: { accountId: number, allHeroNames: string[] }) {
+
+  // UI toggles
+  const [selectingMatch, setSelectingMatch] = useState<boolean>(true);
+
+
+
+
+
 
   // match and replay states
   const [matchId, setWantedMatchId] = useState<number>(0) // test 142137546
@@ -125,6 +136,11 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
   useEffect(() => {
     if (currFrame >= totalFrames || currFrame < 0) setcurrFrame(0);
   }, [currFrame, totalFrames]);
+
+  // listener for when match id changes, the curr frame gets reset to beginning
+  useEffect(() => {
+    setcurrFrame(0)
+  }, [matchId]);
 
   const frameTick = Math.max(0, currFrame) * C.PLAYER_TICK_STEP; // based on player tick step since its 8 ticks per second
 
@@ -339,8 +355,8 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
   const [trackedPlayerId, setTrackedPlayerId] = useState<number>(accountId);
 
   return (
-    <>
-      <section className="bg-[#0b0d12]">
+    <div className="h-full min-h-0 flex flex-col">
+      <section className="bg-[#0b0d12] shrink-0">
         <div className="grid grid-cols-3 gap-4">
           <div>
             Hidden King Stats
@@ -349,16 +365,9 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
           </div>
           <div>
             <input
-              id="username"
-              type="text"
-              value={matchId?.toString()}
-              onChange={
-                (e) => {
-                  setWantedMatchId(Number.isNaN(parseInt(e.target.value)) ? 0 : parseInt(e.target.value))
-                  setcurrFrame(0)
-                }
-              }
-              placeholder="Enter text..."
+              type="button"
+              value="Find More Matches"
+              onClick={() => { setSelectingMatch((p) => !p) }}
             />
             <div className="flex justify-center">
               <input
@@ -419,41 +428,46 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
         {error && <pre>Error: {error}</pre>}
       </section>
 
-      {/* fixed height (same as the map) so each side column can split it 50/50 */}
-      <div className="flex items-stretch h-[80vh]">
-        <div className="flex-1 min-w-0 flex flex-col border-l border-r border-gray-500 overflow-hidden">
-          {/* Top 50% - Centered */}
-          <div className="flex-1 min-h-0 flex items-center justify-center text-lg font-bold flex-col border-b border-gray-500">
-            <svg width="100" height="100" viewBox="0 0 100 100">
-              <image href={gloatImages[heroStats.find((p) => p.account_id === trackedPlayerId)?.name ?? ""]} width="100" height="100" />
-            </svg>
-            <div >~{heroStats.find((p) => p.account_id === trackedPlayerId)?.name ?? "Hero"}~</div>
-            <div className="border-b border-gray-300">Played by {heroStats.find((p) => p.account_id === trackedPlayerId)?.player_name ?? "Unknown"}:</div>
-
-            <div >
-              KDA: {heroStats.find((p) => p.account_id === trackedPlayerId)?.kills ?? 0}{" / "}
-              {heroStats.find((p) => p.account_id === trackedPlayerId)?.deaths ?? 0}{" / "}
-              {heroStats.find((p) => p.account_id === trackedPlayerId)?.assists ?? 0}
+      {/* LEFT OF MAP*/}
+      <div className="flex flex-1 min-h-0">
+        {selectingMatch ?
+          (
+            <div className="flex-1  min-w-0 flex flex-col border-l border-r border-gray-500">
+              <MatchSelector accountId={accountId} setWantedMatchId={setWantedMatchId} selectedMatchId={matchId} allHeroNames={allHeroNames} />
             </div>
-            <div>Souls: {heroStats.find((p) => p.account_id === trackedPlayerId)?.gold_net_worth ?? 0}</div>
-            <div>Hero Damage: {heroStats.find((p) => p.account_id === trackedPlayerId)?.hero_damage ?? 0}</div>
-            <div>Obj Damage: {heroStats.find((p) => p.account_id === trackedPlayerId)?.objective_damage ?? 0}</div>
-            <div>rejuv?: {heroStats.find((p) => p.account_id === trackedPlayerId)?.has_rejuvenator == true ? "yes" : "No"}</div>
-          </div>
+          ) :
+          (<div className="flex-1 min-w-0 flex flex-col border-l border-r border-gray-500 overflow-hidden">
+            {/* Top 50% - Centered */}
+            <div className="flex-1 min-h-0 flex items-center justify-center text-lg font-bold flex-col border-b border-gray-500">
+              <svg width="100" height="100" viewBox="0 0 100 100">
+                <image href={gloatImages[heroStats.find((p) => p.account_id === trackedPlayerId)?.name ?? ""]} width="100" height="100" />
+              </svg>
+              <div >~{heroStats.find((p) => p.account_id === trackedPlayerId)?.name ?? "Hero"}~</div>
+              <div className="border-b border-gray-300">Played by {heroStats.find((p) => p.account_id === trackedPlayerId)?.player_name ?? "Unknown"}:</div>
+
+              <div >
+                KDA: {heroStats.find((p) => p.account_id === trackedPlayerId)?.kills ?? 0}{" / "}
+                {heroStats.find((p) => p.account_id === trackedPlayerId)?.deaths ?? 0}{" / "}
+                {heroStats.find((p) => p.account_id === trackedPlayerId)?.assists ?? 0}
+              </div>
+              <div>Souls: {heroStats.find((p) => p.account_id === trackedPlayerId)?.gold_net_worth ?? 0}</div>
+              <div>Hero Damage: {heroStats.find((p) => p.account_id === trackedPlayerId)?.hero_damage ?? 0}</div>
+              <div>Obj Damage: {heroStats.find((p) => p.account_id === trackedPlayerId)?.objective_damage ?? 0}</div>
+              <div>rejuv?: {heroStats.find((p) => p.account_id === trackedPlayerId)?.has_rejuvenator == true ? "yes" : "No"}</div>
+            </div>
+            {/* Bottom 50% - Centered */}
+            <div className="flex-1 min-h-0 flex items-center justify-center">
+              <KDBarChart
+                allHeroStats={heroStats.slice(0, 6)}
+                maxKillsDeaths={maxKillsDeaths}
+                orientation="right"
+                setTrackedPlayerId={setTrackedPlayerId}
+              />
+            </div>
+          </div>)}
 
 
-          {/* Bottom 50% - Centered */}
-          <div className="flex-1 min-h-0 flex items-center justify-center">
-            <KDBarChart
-              allHeroStats={heroStats.slice(0, 6)}
-              maxKillsDeaths={maxKillsDeaths}
-              orientation="right"
-              setTrackedPlayerId={setTrackedPlayerId}
-            />
-          </div>
-        </div>
-
-
+        {/* MAP*/}
         <div className="w-[50%] shrink-0 h-full border-l-1 border-r-1 border-gray-500 overflow-hidden">
           <MapView >
             <MapPoints points={players} trackedPlayerId={trackedPlayerId} setTrackedPlayerId={setTrackedPlayerId} showLabels={false} />
@@ -462,14 +476,13 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
           </MapView>
         </div>
 
+
+        {/* RIGHT OF MAP*/}
         <div className="flex-1 min-w-0 flex flex-col border-l border-r border-gray-500 overflow-hidden">
           {/* Top 50% - Centered */}
           <div className="flex-1 min-h-0 flex items-center justify-center text-lg font-bold flex-col border-b border-gray-500">
             <div className="border-b border-gray-300">Interesting facts about the match</div>
-            
-
           </div>
-
           {/* Bottom 50% - Centered */}
           <div className="flex-1 min-h-0 flex items-center justify-center">
             <KDBarChart
@@ -480,11 +493,10 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
             />
           </div>
         </div>
-
-
       </div>
-      <SoulsLineChart chartData={visibleSoulsChartData} maxTick={totalMatchTicks} maxSouls={maxTeamSouls} />
 
-    </>
+      {/* <SoulsLineChart chartData={visibleSoulsChartData} maxTick={totalMatchTicks} maxSouls={maxTeamSouls} /> */}
+
+    </div>
   );
 }

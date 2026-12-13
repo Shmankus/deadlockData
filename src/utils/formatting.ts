@@ -51,3 +51,22 @@ for (const [path, module] of Object.entries(gloatModules)) {
     gloatImages[fileName] = module.default;
   }
 }
+
+export function dateToTimestamp(dateString: string): number | null {
+    if (!dateString) return null;
+    const date = new Date(dateString);
+    // Check for invalid date
+    if (isNaN(date.getTime())) return null;
+    return Math.floor(date.getTime() / 1000);
+}
+
+export function timestampToDate(timestamp: number | null): string | null {
+  if (timestamp === null || timestamp === undefined) return null;
+  
+  const date = new Date(timestamp * 1000);
+  
+  // Check for invalid date
+  if (isNaN(date.getTime())) return null;
+  
+  return date.toISOString();
+}
