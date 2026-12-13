@@ -59,55 +59,133 @@ const MatchCard = memo(function MatchCard({
 
 function FilterCard({
 
+    allHeroNames,
+
     startDateStr,
     setStartDateStr,
     endDateStr,
     setEndDateStr,
+    orderBy,
+    setOrderBy,
+    ascDesc,
+    setAscDesc,
+
+    playedBy,
+    setPlayedBy,
+
     resetFilters
 
 }: {
+
+    allHeroNames: string[];
+
     startDateStr: string;
     setStartDateStr: Dispatch<SetStateAction<string>>;
     endDateStr: string;
     setEndDateStr: Dispatch<SetStateAction<string>>;
+
+    orderBy: string;
+    setOrderBy: Dispatch<SetStateAction<string>>;
+
+    ascDesc: string;
+    setAscDesc: Dispatch<SetStateAction<string>>;
+
+    playedBy: string;
+    setPlayedBy: Dispatch<SetStateAction<string>>;
+
     resetFilters: () => void;
 
 }) {
     return (
         <>
+            <div className="border-b-1 border-t-1">
+                <div className="text-white font-bold mb-2">Filter by Date Range</div>
 
-            <div className="text-white font-bold mb-2">Filter by Date Range</div>
+                <div className="flex flex-col sm:flex-row gap-4 items-center justify-center">
+                    <div className="flex items-center gap-2">
+                        <label className="text-gray-400 text-sm">Start:</label>
+                        <input
+                            type="date"
+                            value={startDateStr}
+                            onChange={(e) => setStartDateStr(e.target.value)}
+                            className="bg-gray-800 text-white px-3 py-2 rounded border border-gray-600 w-full sm:w-auto focus:ring-2 focus:ring-blue-500 outline-none"
+                        />
+                    </div>
 
-            <div className="flex flex-col sm:flex-row gap-4 items-center">
-                <div className="flex items-center gap-2">
-                    <label className="text-gray-400 text-sm">Start:</label>
-                    <input
-                        type="date"
-                        value={startDateStr}
-                        onChange={(e) => setStartDateStr(e.target.value)}
-                        className="bg-gray-800 text-white px-3 py-2 rounded border border-gray-600 w-full sm:w-auto focus:ring-2 focus:ring-blue-500 outline-none"
-                    />
+                    <div className="flex items-center gap-2">
+
+                        <input
+                            type="date"
+                            value={endDateStr}
+                            onChange={(e) => setEndDateStr(e.target.value)}
+                            className="bg-gray-800 text-white px-3 py-2 rounded border border-gray-600 w-full sm:w-auto focus:ring-2 focus:ring-blue-500 outline-none"
+                        />
+                        <label className="text-gray-400 text-sm">:End</label>
+                    </div>
                 </div>
-
-                <div className="flex items-center gap-2">
-                    <label className="text-gray-400 text-sm">End:</label>
-                    <input
-                        type="date"
-                        value={endDateStr}
-                        onChange={(e) => setEndDateStr(e.target.value)}
-                        className="bg-gray-800 text-white px-3 py-2 rounded border border-gray-600 w-full sm:w-auto focus:ring-2 focus:ring-blue-500 outline-none"
-                    />
-                </div>
-
-                {(startDateStr || endDateStr) && (
-                    <button
-                        onClick={resetFilters}
-                        className="text-xs text-gray-400 hover:text-white underline mt-2 sm:mt-0"
-                    >
-                        Clear Filters
-                    </button>
-                )}
             </div>
+            <div className="border-b-1">
+                <div className="text-white font-bold mb-2">Sort By</div>
+
+
+                <select
+                    id="order-by"
+                    value={orderBy}
+                    onChange={(e) => setOrderBy(e.target.value)}
+                    className=""
+                >
+                    <option value="date">Date</option>
+                    <option value="kills">Kills</option>
+                    <option value="deaths">Deaths</option>
+                </select>
+
+
+                <select
+                    id="asc-desc"
+                    value={ascDesc}
+                    onChange={(e) => setAscDesc(e.target.value)}
+                    className=""
+                >
+                    <option value="ASC">ascending</option>
+                    <option value="DESC">descending</option>
+                </select>
+            </div>
+
+            <div className="border-b-1">
+                <div className="text-white font-bold mb-2">Played By</div>
+                <select
+                    id="played-by"
+                    value={playedBy ?? undefined}
+                    onChange={(e) => setPlayedBy(e.target.value)}
+                    className=""
+                >
+
+                     <option value={undefined}> None</option>
+                    {allHeroNames.map((allHeroNames) =>(
+                        
+                    <option key={allHeroNames} value={allHeroNames}> {allHeroNames}</option>
+                    
+                    
+                    ))}
+
+                    
+                    
+                </select>
+
+
+            </div>
+
+
+
+            {(startDateStr || endDateStr || orderBy != "date" || ascDesc != "DESC" || playedBy != "None") && (
+                <button
+                    onClick={resetFilters}
+                    className="text-xs hover:text-white underline mt-2 sm:mt-0"
+                >
+                    Clear Filters
+                </button>
+            )}
+
         </>
 
 
@@ -123,11 +201,14 @@ function FilterCard({
 function MatchSelector({
     accountId,
     setWantedMatchId,
-    selectedMatchId
+    selectedMatchId,
+    allHeroNames
 }: {
     accountId: number;
     setWantedMatchId: Dispatch<SetStateAction<number>>;
-    selectedMatchId: number
+    selectedMatchId: number;
+    allHeroNames: string[];
+
 }) {
 
     console.log(selectedMatchId);
@@ -136,6 +217,14 @@ function MatchSelector({
     // Inputs are strings (YYYY-MM-DD)
     const [startDateStr, setStartDateStr] = useState<string>("");
     const [endDateStr, setEndDateStr] = useState<string>("");
+
+    // Order by 
+    const [orderBy, setOrderBy] = useState<string>("date");
+    const [ascDesc, setAscDesc] = useState<string>("DESC");
+
+    // played by this character
+    const [playedBy, setPlayedBy] = useState<string>("None");
+
 
     const [showFilters, setShowFilters] = useState<boolean>(false);
 
@@ -154,7 +243,13 @@ function MatchSelector({
             sqlWhere += ` AND m.start_time <= ${endTs}`;
         }
 
-        let sqlOrder = "ORDER BY kills DESC";
+
+        if (playedBy != "None") {
+
+            sqlWhere += ` AND hn.name = '${playedBy}' `;
+        }
+
+        let sqlOrder = `ORDER BY ${orderBy} ${ascDesc}`;
 
         return { sqlWhere, sqlOrder };
     };
@@ -189,11 +284,15 @@ function MatchSelector({
             });
 
         return () => controller.abort();
-    }, [accountId, startDateStr, endDateStr]);
+    }, [accountId, startDateStr, endDateStr, orderBy, ascDesc, playedBy]);
 
     const resetFilters = () => {
         setStartDateStr("");
         setEndDateStr("");
+        setOrderBy("date");
+        setAscDesc("DESC");
+        setPlayedBy("None");   
+
     };
 
     return (
@@ -205,15 +304,30 @@ function MatchSelector({
                     <div className="flex  justify-end">
                         <input
                             type="button"
-                            value="Toggle Filters"
+                            value={showFilters ? ("Hide Filters") : "Show Filters"}
                             onClick={() => { setShowFilters((p) => !p) }}
                         />
                     </div>
                 </div>
 
                 {showFilters && (
-                    <FilterCard startDateStr={startDateStr} endDateStr={endDateStr} setStartDateStr={setStartDateStr} setEndDateStr={setEndDateStr} resetFilters={resetFilters}/>
-                    )}
+                    <FilterCard
+                        allHeroNames={allHeroNames}
+
+                        startDateStr={startDateStr}
+                        setStartDateStr={setStartDateStr}
+                        endDateStr={endDateStr}
+                        setEndDateStr={setEndDateStr}
+                        orderBy={orderBy}
+                        setOrderBy={setOrderBy}
+                        ascDesc={ascDesc}
+                        setAscDesc={setAscDesc}
+                        playedBy={playedBy}
+                        setPlayedBy={setPlayedBy}
+
+                        resetFilters={resetFilters}
+                    />
+                )}
 
 
 

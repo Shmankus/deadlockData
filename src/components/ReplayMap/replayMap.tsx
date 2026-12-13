@@ -77,12 +77,12 @@ function trooperPoint(t: TrooperRow): MapPoint {
 
 
 
-export default function ReplayMap({ accountId }: { accountId: number }) {
+export default function ReplayMap({ accountId, allHeroNames }: { accountId: number, allHeroNames: string[] }) {
 
   // UI toggles
   const [selectingMatch, setSelectingMatch] = useState<boolean>(true);
 
-  
+
 
 
 
@@ -365,10 +365,10 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
           </div>
           <div>
             <input
-                type="button"
-                value="Find More Matches"
-                onClick={() => { setSelectingMatch((p) => !p)}}
-              />
+              type="button"
+              value="Find More Matches"
+              onClick={() => { setSelectingMatch((p) => !p) }}
+            />
             <div className="flex justify-center">
               <input
                 type="button"
@@ -431,40 +431,40 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
       {/* LEFT OF MAP*/}
       <div className="flex flex-1 min-h-0">
         {selectingMatch ?
-        (
-        <div className="flex-1  min-w-0 flex flex-col border-l border-r border-gray-500">
-          <MatchSelector accountId={trackedPlayerId} setWantedMatchId={setWantedMatchId} selectedMatchId={matchId}/>
-        </div> 
-        ):
-        ( <div className="flex-1 min-w-0 flex flex-col border-l border-r border-gray-500 overflow-hidden">
-          {/* Top 50% - Centered */}
-          <div className="flex-1 min-h-0 flex items-center justify-center text-lg font-bold flex-col border-b border-gray-500">
-            <svg width="100" height="100" viewBox="0 0 100 100">
-              <image href={gloatImages[heroStats.find((p) => p.account_id === trackedPlayerId)?.name ?? ""]} width="100" height="100" />
-            </svg>
-            <div >~{heroStats.find((p) => p.account_id === trackedPlayerId)?.name ?? "Hero"}~</div>
-            <div className="border-b border-gray-300">Played by {heroStats.find((p) => p.account_id === trackedPlayerId)?.player_name ?? "Unknown"}:</div>
-
-            <div >
-              KDA: {heroStats.find((p) => p.account_id === trackedPlayerId)?.kills ?? 0}{" / "}
-              {heroStats.find((p) => p.account_id === trackedPlayerId)?.deaths ?? 0}{" / "}
-              {heroStats.find((p) => p.account_id === trackedPlayerId)?.assists ?? 0}
+          (
+            <div className="flex-1  min-w-0 flex flex-col border-l border-r border-gray-500">
+              <MatchSelector accountId={trackedPlayerId} setWantedMatchId={setWantedMatchId} selectedMatchId={matchId} allHeroNames={allHeroNames} />
             </div>
-            <div>Souls: {heroStats.find((p) => p.account_id === trackedPlayerId)?.gold_net_worth ?? 0}</div>
-            <div>Hero Damage: {heroStats.find((p) => p.account_id === trackedPlayerId)?.hero_damage ?? 0}</div>
-            <div>Obj Damage: {heroStats.find((p) => p.account_id === trackedPlayerId)?.objective_damage ?? 0}</div>
-            <div>rejuv?: {heroStats.find((p) => p.account_id === trackedPlayerId)?.has_rejuvenator == true ? "yes" : "No"}</div>
-          </div>
-          {/* Bottom 50% - Centered */}
-          <div className="flex-1 min-h-0 flex items-center justify-center">
-            <KDBarChart
-              allHeroStats={heroStats.slice(0, 6)}
-              maxKillsDeaths={maxKillsDeaths}
-              orientation="right"
-              setTrackedPlayerId={setTrackedPlayerId}
-            />
-          </div>
-        </div>)}
+          ) :
+          (<div className="flex-1 min-w-0 flex flex-col border-l border-r border-gray-500 overflow-hidden">
+            {/* Top 50% - Centered */}
+            <div className="flex-1 min-h-0 flex items-center justify-center text-lg font-bold flex-col border-b border-gray-500">
+              <svg width="100" height="100" viewBox="0 0 100 100">
+                <image href={gloatImages[heroStats.find((p) => p.account_id === trackedPlayerId)?.name ?? ""]} width="100" height="100" />
+              </svg>
+              <div >~{heroStats.find((p) => p.account_id === trackedPlayerId)?.name ?? "Hero"}~</div>
+              <div className="border-b border-gray-300">Played by {heroStats.find((p) => p.account_id === trackedPlayerId)?.player_name ?? "Unknown"}:</div>
+
+              <div >
+                KDA: {heroStats.find((p) => p.account_id === trackedPlayerId)?.kills ?? 0}{" / "}
+                {heroStats.find((p) => p.account_id === trackedPlayerId)?.deaths ?? 0}{" / "}
+                {heroStats.find((p) => p.account_id === trackedPlayerId)?.assists ?? 0}
+              </div>
+              <div>Souls: {heroStats.find((p) => p.account_id === trackedPlayerId)?.gold_net_worth ?? 0}</div>
+              <div>Hero Damage: {heroStats.find((p) => p.account_id === trackedPlayerId)?.hero_damage ?? 0}</div>
+              <div>Obj Damage: {heroStats.find((p) => p.account_id === trackedPlayerId)?.objective_damage ?? 0}</div>
+              <div>rejuv?: {heroStats.find((p) => p.account_id === trackedPlayerId)?.has_rejuvenator == true ? "yes" : "No"}</div>
+            </div>
+            {/* Bottom 50% - Centered */}
+            <div className="flex-1 min-h-0 flex items-center justify-center">
+              <KDBarChart
+                allHeroStats={heroStats.slice(0, 6)}
+                maxKillsDeaths={maxKillsDeaths}
+                orientation="right"
+                setTrackedPlayerId={setTrackedPlayerId}
+              />
+            </div>
+          </div>)}
 
 
         {/* MAP*/}
