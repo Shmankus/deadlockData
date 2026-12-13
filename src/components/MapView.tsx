@@ -46,6 +46,7 @@ export default function MapView({
   return (
     <div style={{ position: "relative", width: "100%", height: "100%" }}>
       <Canvas
+        frameloop="demand"
         // The map is ~24,500 units across and ~10,000 tall.
         camera={{ position: [0, 20000, 0], fov: 60, near: 10, far: 100000 }}
       >

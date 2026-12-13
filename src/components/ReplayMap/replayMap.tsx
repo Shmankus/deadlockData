@@ -75,10 +75,15 @@ function trooperPoint(t: TrooperRow): MapPoint {
 }
 
 
+
+
 export default function ReplayMap({ accountId }: { accountId: number }) {
 
   // UI toggles
   const [selectingMatch, setSelectingMatch] = useState<boolean>(true);
+
+  
+
 
 
 
@@ -131,6 +136,11 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
   useEffect(() => {
     if (currFrame >= totalFrames || currFrame < 0) setcurrFrame(0);
   }, [currFrame, totalFrames]);
+
+  // listener for when match id changes, the curr frame gets reset to beginning
+  useEffect(() => {
+    setcurrFrame(0)
+  }, [matchId]);
 
   const frameTick = Math.max(0, currFrame) * C.PLAYER_TICK_STEP; // based on player tick step since its 8 ticks per second
 
@@ -355,17 +365,10 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
           </div>
           <div>
             <input
-              id="username"
-              type="text"
-              value={matchId?.toString()}
-              onChange={
-                (e) => {
-                  setWantedMatchId(Number.isNaN(parseInt(e.target.value)) ? 0 : parseInt(e.target.value))
-                  setcurrFrame(0)
-                }
-              }
-              placeholder="Enter text..."
-            />
+                type="button"
+                value="Find More Matches"
+                onClick={() => { setSelectingMatch((p) => !p)}}
+              />
             <div className="flex justify-center">
               <input
                 type="button"
@@ -430,8 +433,7 @@ export default function ReplayMap({ accountId }: { accountId: number }) {
         {selectingMatch ?
         (
         <div className="flex-1  min-w-0 flex flex-col border-l border-r border-gray-500">
-          <MatchSelector accountId={trackedPlayerId} matchId={matchId} setWantedMatchId={setWantedMatchId} />
-
+          <MatchSelector accountId={trackedPlayerId} setWantedMatchId={setWantedMatchId} selectedMatchId={matchId}/>
         </div> 
         ):
         ( <div className="flex-1 min-w-0 flex flex-col border-l border-r border-gray-500 overflow-hidden">
