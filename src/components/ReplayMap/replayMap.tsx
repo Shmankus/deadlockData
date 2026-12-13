@@ -361,17 +361,10 @@ export default function ReplayMap({ accountId, allHeroNames }: { accountId: numb
       <div className="flex-1 min-w-0 border-l border-r border-gray-500 flex flex-col h-full"> {/* Added flex-col and h-full */}
         <div className="border-b-1 h-1/12" >
 
-          <div className="flex justify-between items-center w-full">
-            <div className="flex-1"></div> {/* Spacer to push text to center */}
+          <div className="flex  items-center w-full">
+
             <div className="flex-1 text-center"> Hidden King Stats</div>
-            <div className="flex-1 flex justify-end">
-              <input
-                type="button"
-                value="Find More Matches"
-                onClick={() => { setSelectingMatch((p) => !p) }}
-                className="flex items-center"
-              />
-            </div>
+
           </div>
           <div>Souls: {souls0}</div>
           <div>kills: {kills0}</div>
@@ -421,23 +414,30 @@ export default function ReplayMap({ accountId, allHeroNames }: { accountId: numb
       {/* MAP*/}
       <div className="w-[50%] shrink-0 h-full border-l-1 border-r-1 border-gray-500 overflow-hidden">
         <div className="flex flex-1 flex-col items-center border-b-1 h-1/12">
-
-          <div className="flex justify-center">
+          <div className="grid grid-cols-3 items-center w-full">
             <input
               type="button"
-              value="<<<"
-              onClick={() => { setReplaySpeed(prev => Math.max(.5, prev - .5)) }}
+              value="Find More Matches"
+              onClick={() => { setSelectingMatch((p) => !p); }}
+              className="justify-self-start"
             />
-            <input
-              type="button"
-              value={!replayPlaying ? "||" : (replaySpeed) + "x"}
-              onClick={() => setReplayPlaying((p) => !p)}
-            />
-            <input
-              type="button"
-              value=">>>"
-              onClick={() => { setReplaySpeed(prev => Math.min(50, prev + .5)) }}
-            />
+            <div className="flex justify-self-center">
+              <input
+                type="button"
+                value="<<<"
+                onClick={() => { setReplaySpeed(prev => Math.max(0.5, prev - 0.5)); }}
+              />
+              <input
+                type="button"
+                value={!replayPlaying ? "||" : `${replaySpeed}x`}
+                onClick={() => setReplayPlaying((p) => !p)}
+              />
+              <input
+                type="button"
+                value=">>>"
+                onClick={() => { setReplaySpeed(prev => Math.min(50, prev + 0.5)); }}
+              />
+            </div>
           </div>
           <div>{formatTime(frameTick / 64)} / {formatTime(totalMatchTicks / 64)}</div>
           <Slider
