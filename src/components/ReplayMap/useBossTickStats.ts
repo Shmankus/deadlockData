@@ -4,7 +4,7 @@
  * 
  */
 
-import { useEffect,useMemo } from "react";
+import { useEffect, useMemo } from "react";
 import type { BossRow } from "../../types/rowTypes";
 import { query } from "../../utils/db";
 
@@ -13,7 +13,7 @@ import { query } from "../../utils/db";
 
 export function useBossTickStats(matchId: number, setBossRows: React.Dispatch<React.SetStateAction<BossRow[]>>, setError: React.Dispatch<React.SetStateAction<string | null>>) {
 
-    const BOSS_SQL = `
+  const BOSS_SQL = `
   SELECT tick, entity_id, team_num, lane, health, max_health, objective_type, x, y, z                    
   FROM objective_events
   WHERE match_id = ?
@@ -21,7 +21,7 @@ export function useBossTickStats(matchId: number, setBossRows: React.Dispatch<Re
 `;
   useEffect(() => {
     const controller = new AbortController();
-    query<BossRow>(BOSS_SQL, [matchId], controller.signal)
+    query<BossRow>("get_boss_rows", BOSS_SQL, [matchId], controller.signal)
       .then(({ rows }) => {
         setBossRows(rows);
         setError(null);
@@ -32,5 +32,5 @@ export function useBossTickStats(matchId: number, setBossRows: React.Dispatch<Re
     return () => controller.abort();
   }, [matchId]);
 
-}  
+}
 
