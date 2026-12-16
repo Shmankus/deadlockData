@@ -70,3 +70,12 @@ export function timestampToDate(timestamp: number | null): string | null {
   
   return date.toISOString();
 }
+
+export function bytesToMb(bytes: number): string {
+  return (bytes / 1024 / 1024).toFixed(2);
+}
+
+export function bytesToGb(bytes: number): string {
+  return (bytes / 1024 / 1024 / 1024).toFixed(2);
+}
+

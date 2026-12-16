@@ -10,11 +10,14 @@ export type QueryResult<Row> = {
 };
 
 export async function query<Row = Record<string, unknown>>(
+  queryType: string,
   sql: string,
   params?: unknown[],
   signal?: AbortSignal,
 ): Promise<QueryResult<Row>> {
-  const res = await fetch("/api/query", {
+  const url = `/api/query/${encodeURIComponent(queryType)}`;
+
+  const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ sql, params }),

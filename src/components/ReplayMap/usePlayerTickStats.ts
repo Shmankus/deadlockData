@@ -36,7 +36,7 @@ export function usePlayerTickStats(loadedPlayers: { matchId: number; until: numb
         const from = freshMatchPlayers ? 0 : loadedPlayers.until;
         const to = Math.max(from, frameTickRef.current) + C.CHUNK_TICKS;
         const controller = new AbortController();
-        query<PlayerRow>(PLAYER_SQL, [matchId, from, to], controller.signal)
+        query<PlayerRow>("get_player_rows",PLAYER_SQL, [matchId, from, to], controller.signal)
             .then(({ rows: chunk }) => {
                 setPlayerRows((prev) => (freshMatchPlayers ? chunk : [...prev, ...chunk])); // append, except for a new match
                 setLoadedPlayers({ matchId, until: to });
@@ -70,7 +70,7 @@ export function usePlayerDeathTicks(matchId: number, accountId: number, setDeath
     useEffect(() => {
         const controller = new AbortController();
         // Each row is an object ({ tick }), not a bare number, so pull the tick out.
-        query<{ tick: number }>(DEATH_TICKS_SQL, [matchId, accountId], controller.signal)
+        query<{ tick: number }>("get_player_death_rows",DEATH_TICKS_SQL, [matchId, accountId], controller.signal)
             .then(({ rows }) => {
                 setDeathTicks(rows.map((r) => r.tick));
                 setError(null);

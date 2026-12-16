@@ -259,7 +259,7 @@ function MatchSelector({
 
         const controller = new AbortController();
         const { sqlWhere, sqlOrder } = getFilterParams();
-        query<selectableMatch>(`
+        query<selectableMatch>("all_replay_matches",`
             SELECT
                 m.match_id,
                 m.game_mode,

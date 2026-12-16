@@ -31,7 +31,7 @@ export function useTrooperTickStats(loadedTroopers: { matchId: number; until: nu
         // Same as players: scrubbing ahead loads up to a minute past the clock in one go.
         const to = Math.max(from, frameTickRef.current) + C.CHUNK_TICKS;
         const controller = new AbortController();
-        query<TrooperRow>(TROOPER_SQL, [matchId, from, to], controller.signal)
+        query<TrooperRow>("get_trooper_rows",TROOPER_SQL, [matchId, from, to], controller.signal)
             .then(({ rows: chunk }) => {
                 setTrooperRows((prev) => (freshMatchTroopers ? chunk : [...prev, ...chunk])); // append, except for a new match
                 setLoadedTroopers({ matchId, until: to });

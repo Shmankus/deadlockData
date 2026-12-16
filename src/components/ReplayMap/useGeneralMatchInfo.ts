@@ -7,7 +7,7 @@ export function useGeneralMatchInfo(matchId: number, setTotalMatchTicks: React.D
 `;
     useEffect(() => {
         const controller = new AbortController();
-        query<{ total_ticks: number }>(MATCH_SQL, [matchId], controller.signal)
+        query<{ total_ticks: number }>("get_general_replay_info", MATCH_SQL, [matchId], controller.signal)
             .then(({ rows }) => {
                 setTotalMatchTicks(rows[0]?.total_ticks ?? 0);
                 setError(null);
@@ -40,7 +40,7 @@ export function useGeneralMatchInfo(matchId: number, setTotalMatchTicks: React.D
   `;
     useEffect(() => {
         const controller = new AbortController();
-        query<{ max_souls: number | null; max_kd: number | null }>(MATCH_MAXES_SQL, [matchId], controller.signal)
+        query<{ max_souls: number | null; max_kd: number | null }>("get_replay_maxs",MATCH_MAXES_SQL, [matchId], controller.signal)
             .then(({ rows }) => {
                 setMaxTeamSouls(Number(rows[0]?.max_souls ?? 0));
                 setMaxKillsDeaths(Number(rows[0]?.max_kd ?? 0));
@@ -64,7 +64,7 @@ export function useHighestKillGame(accountId: number, setWantedMatchId: React.Di
 `;
     useEffect(() => {
         const controller = new AbortController();
-        query<{ match_id: number }>(HIGHEST_KILL_GAME_SQL, [accountId], controller.signal)
+        query<{ match_id: number }>("get_highest_kill_match",HIGHEST_KILL_GAME_SQL, [accountId], controller.signal)
             .then(({ rows }) => {
                 setWantedMatchId(rows[0]?.match_id ?? 0);
                 setError(null);
