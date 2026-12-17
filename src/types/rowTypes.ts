@@ -7,6 +7,7 @@ export interface PlayerRow {
   team: number;
   name: string;
   player_name: string;
+  
   hero_id: number,
   kills: number;
   deaths: number;

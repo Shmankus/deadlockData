@@ -9,9 +9,9 @@
 // one InstancedMesh, so thousands of points stay fast. Click a point to show
 // its label; click anywhere else to hide it.
 
-import { Html } from "@react-three/drei";
+import { Html, useTexture } from "@react-three/drei";
 import type { ThreeEvent } from "@react-three/fiber";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Suspense, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Color, Object3D, type InstancedMesh } from "three";
 import { gameToThree } from "../utils/mapCoords";
 
@@ -29,10 +29,30 @@ export interface MapPoint {
   /** Shown in a popup when the point is clicked. Pass a function to build it
    *  only when the point is clicked (cheaper when there are many points). */
   label?: ReactNode | (() => ReactNode);
+  type: string;
+  radius: number;
 
-  type : string;
-  radius : number
+  /** Optional URL to an image to display above this point. */
+  imageUrl?: string;
 }
+
+// useTexture suspends until the image has loaded, so render this inside a
+// <Suspense> (MapPoints does) to keep the rest of the scene on screen meanwhile.
+function PlayerImage({ imageUrl, position, scale, yOffset }: { imageUrl: string; position: [number, number, number]; scale: number; yOffset: number }) {
+  const texture = useTexture(imageUrl);
+
+  return (
+    <group position={position}>
+      <sprite
+        scale={scale}
+        position={[0, yOffset, 0]}
+      >
+        <spriteMaterial map={texture} transparent depthWrite={false} />
+      </sprite>
+    </group>
+  );
+}
+
 
 export default function MapPoints({
   points,
@@ -42,6 +62,7 @@ export default function MapPoints({
   trackedPlayerId,
   setTrackedPlayerId,
   showLabels = true,
+  showImages = false,
 }: {
   points: MapPoint[];
   /** Sphere radius in game units (the map is ~21,500 across). */
@@ -52,10 +73,11 @@ export default function MapPoints({
   trackedPlayerId?: number;
   setTrackedPlayerId?: any;
   showLabels?: boolean;
+  /** Draw each point's imageUrl as a sprite above it. */
+  showImages?: boolean;
 }) {
   const mesh = useRef<InstancedMesh>(null);
   const [selectedId, setSelectedId] = useState<string | number | null>(trackedPlayerId || null);
-
 
   // InstancedMesh has a fixed capacity, and changing it means rebuilding the mesh
   // (a visible flicker). Round it up to a power of two and draw only the first
@@ -103,6 +125,26 @@ export default function MapPoints({
         <sphereGeometry args={[1, 16, 12]} />
         <meshStandardMaterial roughness={0.6} />
       </instancedMesh>
+
+      {showImages && (
+        <Suspense fallback={null}>
+          {points.map((p, i) => {
+            if (!p.imageUrl) return null;
+
+            const position = gameToThree(p.x, p.y, p.z + lift);
+
+            return (
+              <PlayerImage
+                key={`img-${p.id ?? i}`}
+                imageUrl={p.imageUrl}
+                position={position}
+                scale={p.radius * 5.5}
+                yOffset={p.radius * 2.5}
+              />
+            );
+          })}
+        </Suspense>
+      )}
 
       {sel && (
         <group position={gameToThree(sel.x, sel.y, sel.z + lift)}>
