@@ -21,11 +21,15 @@ export function Navbar({ userName, setDeadlockID, deadlockID }: { userName: stri
 
                 <div className="flex gap-6">
 
-                    <NavLink to="/about" className={linkStyles}>
-                        About
-                    </NavLink>
+                    
                     <NavLink to="/" className={linkStyles}>
                         Home
+                    </NavLink>
+                    <NavLink to="/replays" className={linkStyles}>
+                        Replays
+                    </NavLink>
+                    <NavLink to="/about" className={linkStyles}>
+                        About
                     </NavLink>
                     <NavLink to="/settings" className={linkStyles}>
                         Settings

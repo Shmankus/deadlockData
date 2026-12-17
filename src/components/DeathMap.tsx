@@ -46,14 +46,14 @@ const WHERE = {
 
 type Mode = keyof typeof WHERE;
 
-export default function DeathMap({ accountId }: { accountId: number }) {
+export default function DeathMap({ deadlockID }: { deadlockID: number }) {
   const [mode, setMode] = useState<Mode>("deaths");
   const [rows, setRows] = useState<DeathRow[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
-    query<DeathRow>(DEATHS_SQL + WHERE[mode], [accountId], controller.signal)
+    query<DeathRow>("deaths_kills",DEATHS_SQL + WHERE[mode], [deadlockID], controller.signal)
       .then(({ rows }) => {
         setRows(rows);
         setError(null);
@@ -62,7 +62,7 @@ export default function DeathMap({ accountId }: { accountId: number }) {
         if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err));
       });
     return () => controller.abort();
-  }, [accountId, mode]);
+  }, [deadlockID, mode]);
 
   const points = useMemo<MapPoint[]>(
     () =>
@@ -86,7 +86,7 @@ export default function DeathMap({ accountId }: { accountId: number }) {
   );
 
   return (
-    <section>
+    <section className="h-full">
       <div className="bg-[#0b0d12]">
         <select value={mode} onChange={(e) => setMode(e.target.value as Mode)}>
           <option value="deaths">Deaths</option>
