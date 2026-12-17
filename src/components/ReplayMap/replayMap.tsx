@@ -37,6 +37,10 @@ function playerPoint(r: PlayerRow): MapPoint {
     color: mapRangeToHex(r.hero_id, 1, 44, TEAM_COLORS_RANGE[r.team][0], TEAM_COLORS_RANGE[r.team][1]),
     radius: 50,
     type: "player",
+    imageUrl: gloatImages[r.name],
+    // TODO: add a tooltip with the player's name and hero's nam
+   
+
     label: () => (
       <>
         {r.name} Played by {r.player_name}
@@ -81,6 +85,7 @@ export default function ReplayMap({ accountId, allHeroNames }: { accountId: numb
 
   // UI toggles
   const [selectingMatch, setSelectingMatch] = useState<boolean>(false);
+  const [showHeroSprites , setShowHeroSprites]  = useState<boolean>(true);
 
 
 
@@ -320,6 +325,7 @@ export default function ReplayMap({ accountId, allHeroNames }: { accountId: numb
         type: b.objective_type,
         radius: 100,
       });
+      
     }
     return points;
   }, [bossRows, frameTick]);
@@ -458,6 +464,12 @@ export default function ReplayMap({ accountId, allHeroNames }: { accountId: numb
                   onClick={() => { setReplaySpeed(prev => Math.min(50, prev + 0.5)); }}
                 />
               </div>
+              <input
+                type="button"
+                value="Toggle Hero Icons"
+                onClick={() => { setShowHeroSprites((p) => !p); }}
+                className="justify-self-end"
+              />
             </div>
             <div>{formatTime(frameTick / 64)} / {formatTime(totalMatchTicks / 64)}</div>
             <Slider
@@ -495,7 +507,7 @@ export default function ReplayMap({ accountId, allHeroNames }: { accountId: numb
 
           <div className="flex flex-1 flex-col items-center h-full">
             <MapView >
-              <MapPoints points={players} trackedPlayerId={trackedPlayerId} setTrackedPlayerId={setTrackedPlayerId} showLabels={false} />
+              <MapPoints points={players} trackedPlayerId={trackedPlayerId} setTrackedPlayerId={setTrackedPlayerId} showLabels={false} showImages={showHeroSprites}/>
               <MapPoints points={troopers} lift={20} showLabels={false} />
               <MapPoints points={bosses} lift={20} />
             </MapView>
