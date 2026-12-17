@@ -394,11 +394,8 @@ export default function ReplayMap({ accountId, allHeroNames }: { accountId: numb
         {/* LEFT OF MAP*/}
         <div className="flex-1 min-w-0 border-l border-r border-gray-500 flex flex-col h-full"> {/* Added flex-col and h-full */}
           <div className="border-b-1 h-1/12" >
-
             <div className="flex  items-center w-full">
-
               <div className="flex-1 text-center"> Hidden King Stats</div>
-
             </div>
             <div>Souls: {souls0}</div>
             <div>kills: {kills0}</div>
@@ -433,7 +430,6 @@ export default function ReplayMap({ accountId, allHeroNames }: { accountId: numb
               />
             </div>
           </div>
-
         </div>
 
 
